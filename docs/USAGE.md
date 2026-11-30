@@ -411,7 +411,7 @@ Dùng khi code **chạy được** nhưng bạn không hiểu vì sao AI (hoặc
 
 ## 12. Hook verify-gate
 
-Hook chặn Claude báo "xong" khi typecheck, lint hoặc test còn fail. Bạn không cần gọi nó; hook tự chạy.
+Hook chặn Claude báo "xong" khi typecheck, lint hoặc test còn báo lỗi ở **các file đã thay đổi**. Lỗi ở file khác (code cũ, phần của member khác) không chặn. Bạn không cần gọi nó; hook tự chạy.
 
 ### Điều kiện hoạt động
 Hook chỉ chạy khi **đủ cả ba** điều kiện:
@@ -428,18 +428,39 @@ Mở phiên (startup / resume / /clear)
 
 Mỗi lần Claude định kết thúc lượt
   ├─ working tree giống lúc mở phiên, hoặc giống lần pass gần nhất → bỏ qua (không tốn thời gian)
-  └─ khác → chạy lần lượt từng lệnh trong verify.json, dừng ở lệnh fail đầu tiên
-        ├─ tất cả pass → ghi nhận "lần pass gần nhất", cho dừng
-        ├─ fail, chưa quá maxAttempts → chặn dừng, gửi ~80 dòng cuối output cho Claude sửa tiếp
-        └─ fail quá maxAttempts lần liên tiếp → cho dừng và hiện thông báo để bạn tự xem
+  ├─ không có file nào chưa commit → bỏ qua
+  └─ khác → chạy lần lượt từng lệnh trong verify.json, dừng ở lỗi đầu tiên thuộc file đã thay đổi
+        ├─ tất cả pass → ghi nhận trạng thái này, cho dừng
+        ├─ chỉ có lỗi ngoài file đã thay đổi → cho dừng, hiện cảnh báo cho bạn (một lần cho mỗi trạng thái)
+        ├─ lỗi ở file đã thay đổi, chưa quá maxAttempts → chặn dừng, gửi lỗi cho Claude sửa tiếp
+        └─ quá maxAttempts lần liên tiếp → cho dừng và hiện thông báo để bạn tự xem
 ```
+
+### Phạm vi: chỉ file đã thay đổi
+"File đã thay đổi" là file khác với `HEAD` (đã `git add` hay chưa đều tính) và file mới chưa track, trừ file bị `.gitignore`. File đã commit không được tính, nên commit hay code pull về của người khác không bị kiểm tra. Ngoại lệ: khi đang merge dở, file từ nhánh kia cũng khác `HEAD` nên vẫn bị tính.
+
+| Loại lệnh | Cách chạy | Khi nào chặn |
+|---|---|---|
+| Có `{files}` | Chỉ nhận các file đã thay đổi (bỏ file đã xoá). Không có file phù hợp thì bỏ qua lệnh. | Lệnh fail |
+| Không có `{files}` | Chạy nguyên lệnh, vì typecheck thường cần cả project | Lệnh fail **và** output báo lỗi ở file đã thay đổi. Claude chỉ nhận các dòng liên quan tới file đó. |
+
+Những điều cần biết:
+- Phạm vi tính theo **file**, không theo dòng. Nếu bạn sửa file có sẵn lỗi cũ, lỗi cũ trong file đó vẫn bị tính.
+- Với lệnh không có `{files}`, hook nhận biết lỗi qua đường dẫn file trong output. Nếu thay đổi của bạn chỉ gây lỗi ở file khác (ví dụ đổi type làm hỏng nơi gọi), hook chỉ cảnh báo, không chặn. CI chạy cả repo vẫn cần thiết.
+- Nếu output không có đường dẫn đầy đủ (ví dụ `go test` chỉ in tên file), hook không nhận ra lỗi và chỉ cảnh báo. Nên dùng `{files}` khi tool hỗ trợ.
+- Tool in đường dẫn tính từ package (hay gặp ở monorepo) thì phải đặt `cwd`.
+
 Khi bị chặn, Claude được dặn phải sửa thật: không tắt rule, không thêm `eslint-disable` hay `noqa` để lách. Nếu thật sự không sửa được, Claude phải giải thích lý do cho bạn.
 
 ### `.claude/verify.json`
 
 ```json
 {
-  "commands": ["npm run typecheck", "npm run lint:check", "npm test"],
+  "commands": [
+    "npm run typecheck",
+    { "run": "npx eslint --max-warnings 0 --no-warn-ignored {files}", "ext": [".ts", ".tsx"] },
+    { "run": "npx vitest related --run --passWithNoTests {files}", "ext": [".ts", ".tsx"] }
+  ],
   "maxAttempts": 3,
   "timeoutSec": 600
 }
@@ -447,12 +468,18 @@ Khi bị chặn, Claude được dặn phải sửa thật: không tắt rule, k
 
 | Trường | Bắt buộc | Mặc định | Ý nghĩa |
 |---|---|---|---|
-| `commands` | Có | — | Lệnh chạy tuần tự từ root repo. Exit code ≠ 0 là fail. |
+| `commands` | Có | — | Lệnh chạy tuần tự. Mỗi lệnh là chuỗi hoặc object `{ run, ext, cwd }`. Exit code ≠ 0 là fail. |
+| `run` | Có (nếu là object) | — | Lệnh cần chạy. `{files}` được thay bằng danh sách file **đã quote sẵn**, nên đừng đặt `{files}` trong dấu nháy. |
+| `ext` | Không | mọi file | Chỉ xét file có đuôi này, ví dụ `[".ts", ".tsx"]`. Không có file nào khớp thì bỏ qua lệnh. |
+| `cwd` | Không | root repo | Thư mục chạy lệnh. Chỉ xét file trong thư mục này; đường dẫn trong `{files}` tính từ đây. |
 | `maxAttempts` | Không | `3` | Số lần fail liên tiếp tối đa trước khi cho dừng |
-| `timeoutSec` | Không | `600` | Timeout cho **mỗi** lệnh, tính bằng giây |
+| `timeoutSec` | Không | `600` | Timeout cho **mỗi** lượt chạy, tính bằng giây. Danh sách `{files}` quá dài được chia thành nhiều lượt. |
 
 Nguyên tắc chọn lệnh:
 - Lệnh nhanh đặt trước, lệnh chậm đặt sau: typecheck → lint → test.
+- Lint: gọi thẳng tool với `{files}`. `npm run lint -- {files}` vẫn lint cả repo nếu script là `eslint .`.
+- Typecheck: không thêm `{files}` vào `tsc`, vì như vậy `tsc` không dùng `tsconfig.json`.
+- Test: dùng chế độ chạy test liên quan, như `vitest related --run` hoặc `jest --findRelatedTests`.
 - Lint phải **fail khi có warning**, ví dụ ESLint `--max-warnings 0`. Nếu không, các rule độ phức tạp ở mức warn sẽ không chặn được gì.
 - Không dùng lệnh auto-fix (`--fix`) và không đưa e2e hay build Docker vào. Chỉ dùng lệnh chạy xong trong vài phút.
 - **Tổng thời gian** mọi lệnh phải dưới 15 phút, vì giới hạn của hook là 900 giây.
@@ -461,7 +488,7 @@ Ví dụ cho các stack khác:
 
 ```jsonc
 // Python
-{ "commands": ["uv run mypy .", "uv run ruff check .", "uv run pytest -q"] }
+{ "commands": ["uv run mypy .", { "run": "uv run ruff check --force-exclude {files}", "ext": [".py"] }, "uv run pytest -q"] }
 
 // Go
 { "commands": ["go build ./...", "golangci-lint run", "go test ./..."] }
@@ -469,8 +496,11 @@ Ví dụ cho các stack khác:
 // Java / Gradle
 { "commands": ["./gradlew check"] }
 
-// Monorepo pnpm + turbo
-{ "commands": ["pnpm turbo run typecheck lint test"] }
+// Monorepo pnpm: tách theo package, đặt cwd để hook hiểu đúng đường dẫn
+{ "commands": [
+  { "run": "pnpm exec tsc --noEmit", "cwd": "packages/web", "ext": [".ts", ".tsx"] },
+  { "run": "pnpm exec eslint --max-warnings 0 --no-warn-ignored {files}", "cwd": "packages/web", "ext": [".ts", ".tsx"] }
+] }
 ```
 
 > **Windows:** lệnh được chạy qua shell mặc định của hệ thống (`cmd.exe`). Các lệnh như `npm run ...`, `pnpm ...` hay `go ...` chạy bình thường. Cú pháp riêng của bash như `./script.sh` hay `VAR=x cmd` sẽ không chạy; hãy bọc chúng thành script trong `package.json` hoặc `Makefile`.
@@ -532,9 +562,10 @@ Gặp bug trong lúc làm: dùng `/dev-kit:fix-bug <mô tả>`, xong quay lại 
 | Hook không chạy | Repo thiếu `.claude/verify.json`, không phải git repo, hoặc `DEV_KIT_VERIFY=off` đang được đặt | Chạy `/dev-kit:setup`; kiểm tra `git status`; kiểm tra env |
 | Hook không chạy dù đã có file | `commands` rỗng, JSON sai cú pháp, hoặc plugin chưa được nạp | Kiểm tra JSON; chạy `/plugin` để xem dev-kit đã bật chưa; khởi động lại phiên |
 | `node: command not found` | Node chưa có trong `PATH` của Claude Code | Cài Node hoặc thêm vào `PATH`, rồi mở lại Claude Code |
-| Claude bị chặn liên tục vì lỗi không liên quan task | Repo có lỗi lint/test từ trước, chưa ghi vào baseline | Ghi vào `docs/tech-debt.md` và loại trừ đúng file đó, hoặc sửa lỗi trước; tạm thời có thể tắt hook |
+| Claude bị chặn vì lỗi không liên quan task | File đã thay đổi có sẵn lỗi cũ, hoặc lệnh có `{files}` vẫn kiểm tra cả repo (ví dụ `npm run lint -- {files}` với script `eslint .`) | Lỗi cũ: ghi vào `docs/tech-debt.md` và loại trừ đúng file đó. Lệnh sai: gọi thẳng tool với `{files}` |
+| Cảnh báo "không báo lỗi ở file đã thay đổi nên không chặn" | Lỗi ở phần khác, lỗi gián tiếp, lệnh không chạy được/quá thời gian, hoặc output không có đường dẫn tính từ root | Chạy lại lệnh để xem. Nếu lỗi đúng là của file bạn sửa, dùng `{files}` hoặc đặt `cwd` |
 | Hook "chạy mãi" hoặc bị ngắt giữa chừng | Lệnh verify quá chậm, tổng thời gian vượt 15 phút | Bỏ e2e và build khỏi `commands`; dùng lệnh chỉ chạy phần bị ảnh hưởng (`nx affected`, `turbo --filter`) |
-| Đã sửa xong nhưng hook vẫn không chạy lại | Working tree giống hệt lần pass gần nhất nên hook bỏ qua (đây là hành vi đúng) | — |
+| Đã sửa xong nhưng hook vẫn không chạy lại | Working tree giống hệt lần pass/cảnh báo gần nhất, hoặc mọi thay đổi đã commit (đây là hành vi đúng) | — |
 | Muốn reset trạng thái hook | State lưu ở `<thư mục temp>/dev-kit-verify/<session-id>.json` | Xoá file đó, hoặc mở phiên mới / gõ `/clear` |
 | Lệnh chạy được ở terminal nhưng fail trong hook (Windows) | Hook chạy qua `cmd.exe`, không phải bash/PowerShell | Bọc lệnh thành script `npm run ...` hoặc `make ...` |
 | `/dev-kit:...` không hiện trong gợi ý | Chưa cài, hoặc chưa khởi động lại sau khi cài/cập nhật | `/plugin install dev-kit@dev-kit` rồi khởi động lại phiên |
@@ -550,7 +581,7 @@ Không. Ở repo không có `.claude/verify.json`, hook thoát ngay.
 Hook chỉ chặn và gửi lỗi cho Claude. Claude sẽ sửa trong lượt tiếp theo, giống như khi bạn báo lỗi cho Claude.
 
 **Tôi tự sửa file ngoài Claude thì hook có chạy không?**
-Có. Hook so sánh working tree, không phân biệt ai sửa. Khi Claude kết thúc lượt tiếp theo, mọi thay đổi đều được verify.
+Có. Hook so sánh working tree trên máy bạn, không phân biệt bạn hay Claude sửa. Khi Claude kết thúc lượt tiếp theo, mọi thay đổi chưa commit đều được verify.
 
 **Có thể nới ngưỡng độ phức tạp cho repo của tôi không?**
 dev-kit chỉ cho phép siết chặt hơn. Với code cũ vi phạm, hãy dùng cơ chế "sửa dần" (loại trừ từng file, ghi vào tech-debt) thay vì nới ngưỡng.
@@ -559,4 +590,4 @@ dev-kit chỉ cho phép siết chặt hơn. Với code cũ vi phạm, hãy dùng
 Không trực tiếp. Hãy export ra `.pdf`, `.md` hoặc `.docx` rồi đặt vào repo, hoặc dán nội dung vào lệnh.
 
 **Phát triển dev-kit thì test thế nào?**
-Chạy `npm test` ở thư mục dev-kit (test hook verify-gate, script detect-stack và cấu trúc skill bằng `node:test`, không cần cài dependency). Sau khi sửa, chạy `/plugin marketplace update dev-kit` rồi khởi động lại phiên để dùng bản mới.
+Chạy `npm test` ở thư mục dev-kit (test hook verify-gate và phạm vi file, script detect-stack và cấu trúc skill bằng `node:test`, không cần cài dependency). Sau khi sửa, chạy `/plugin marketplace update dev-kit` rồi khởi động lại phiên để dùng bản mới.
