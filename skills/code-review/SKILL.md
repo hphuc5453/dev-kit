@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review thay đổi code trước khi tạo PR — mặc định diff của branch hiện tại so với main (kể cả chưa commit), hoặc một PR theo số/URL; chỉ báo lỗi do thay đổi gây ra, không tìm bug cũ; tìm bug logic, edge case, lỗ hổng bảo mật, breaking change, vi phạm CLAUDE.md/code-standards, ngưỡng độ phức tạp, test thiếu, code thừa; kiểm chứng từng lỗi trước khi báo, xếp theo mức nghiêm trọng kèm file:line. Thêm --fix để sửa các lỗi đã kiểm chứng. Cũng dùng khi nhận góp ý review từ người khác. Dùng khi user nói "review", "code review", "xem lại code", "soát trước khi merge", "code này ổn chưa", "--fix".
+description: Review thay đổi code trước khi tạo PR — mặc định diff của branch hiện tại so với main (kể cả chưa commit), hoặc một PR theo số/URL; chỉ báo lỗi do thay đổi gây ra, không tìm bug cũ; tìm bug logic, edge case, lỗ hổng bảo mật, breaking change, vi phạm CLAUDE.md/code-standards, ngưỡng độ phức tạp, test thiếu, code thừa; kiểm chứng từng lỗi trước khi báo, báo cáo dạng bảng, trỏ đúng dòng mới gây lỗi. Thêm --fix để sửa các lỗi đã kiểm chứng. Cũng dùng khi nhận góp ý review từ người khác. Dùng khi user nói "review", "code review", "xem lại code", "soát trước khi merge", "code này ổn chưa", "--fix".
 argument-hint: "[số PR | URL PR | branch] [--fix]"
 ---
 
@@ -11,10 +11,15 @@ Mục tiêu: tìm lỗi **thật** trong thay đổi, đủ chính xác để s�
 **Phạm vi: chỉ thay đổi trong diff** (dòng thêm, sửa, xoá). Chỉ báo lỗi do diff **gây ra hoặc làm tệ hơn**. Bug đã có từ trước và không bị diff làm tệ hơn → bỏ qua hoàn toàn: không tìm, không kiểm chứng, không báo, không sửa, không ghi tech-debt.
 
 ## 1. Xác định target
-- `$ARGUMENTS` có số PR / URL → `gh pr view <pr> --json title,body,baseRefName,headRefName,files` + `gh pr diff <pr>`. Có `--fix` mà PR không phải branch đang checkout → hỏi trước khi checkout.
+- `$ARGUMENTS` có số PR / URL → `gh pr view <pr> --json url,title,body,baseRefName,headRefName,headRefOid,files` + `gh pr diff <pr>`. Chỉ đọc code trong working tree khi `git rev-parse HEAD` trùng `headRefOid` và file đó không có thay đổi chưa commit; không thì đọc file ở đúng commit `headRefOid` (`git show <headRefOid>:<path>`, hoặc `gh api` nếu máy chưa có commit). Có `--fix` mà PR không phải branch đang checkout → hỏi trước khi checkout.
 - Có tên branch → diff `<main>...<branch>`.
-- Mặc định → branch hiện tại: `git diff <main>...HEAD` **cộng** working tree (`git diff HEAD`, file untracked liên quan). Main = `git symbolic-ref refs/remotes/origin/HEAD`, không có thì `main`/`master`.
+- Mặc định → branch hiện tại, gồm cả thay đổi chưa commit: `git diff $(git merge-base <main> HEAD)`, cộng các file untracked liên quan (mọi dòng đều là dòng mới). Main = `git symbolic-ref refs/remotes/origin/HEAD`, không có thì `main`/`master`.
 - Diff rỗng → báo không có gì để review, dừng.
+- **Đánh số dòng của diff** bằng Bash (`<skill>` là "Base directory" hiển thị khi skill được nạp) và dùng kết quả này để review:
+  - PR: `gh pr diff <pr> | node "<skill>/scripts/annotate-diff.cjs" --pr-url <url>` (`<url>` lấy từ `gh pr view`).
+  - Local: thêm `--no-ext-diff --no-color --src-prefix=a/ --dst-prefix=b/` vào lệnh `git diff` ở trên rồi pipe vào script (không có `--pr-url`).
+  - Kết quả: `+ 87 |` là dòng mới thêm, `- 83 |` là dòng đã xoá (số ở bản cũ), không có dấu là **code cũ**. Không tự tính số dòng từ header `@@`.
+  - Script lỗi → tự xác định dòng từ diff và nói rõ trong báo cáo là số dòng chưa được script kiểm tra.
 - Diff lớn (> ~1500 dòng) → review theo từng nhóm file, nói rõ đã chia lượt.
 
 ## 2. Đọc ngữ cảnh
@@ -41,7 +46,13 @@ Trước khi báo, mỗi lỗi phải qua:
   - thay đổi làm hỏng nơi gọi, dù nơi đó không nằm trong diff;
   - code mới làm bug cũ xảy ra ở luồng mới, thường xuyên hơn hoặc nặng hơn;
   - diff xoá mất đoạn kiểm tra hoặc xử lý đang cần.
-- **Chỉ ra được dòng trong diff** gây lỗi. `file:line` trỏ vào dòng đó; nơi bị ảnh hưởng ngoài diff thì ghi trong kịch bản. Lỗi do xoá code → trỏ vào dòng còn lại gần nhất và nêu phần đã xoá.
+- **Tìm dòng gây lỗi**, tách riêng với nơi lỗi hiện ra:
+  - **Dòng gây lỗi** phải là dòng `+` hoặc `-` trong kết quả của script. Không bao giờ là dòng code cũ, kể cả khi dòng đó nằm trong hunk.
+  - **Nơi lỗi hiện ra** là dòng cho kết quả sai, có thể là code cũ hoặc ở file khác. Nếu nơi này là code cũ, lần ngược giá trị hoặc điều kiện dẫn tới đó cho tới dòng `+`/`-` làm nó thay đổi. Ví dụ: màu sai ở nhánh mặc định cũ vì một dòng mới ở file khác trả về type mà nhánh cũ không xử lý → dòng mới đó là dòng gây lỗi.
+  - **Thử ngược:** nếu chỉ hoàn nguyên thay đổi ở dòng này (cùng các dòng buộc phải đi kèm), lỗi có hết không? Không hết → chưa đúng dòng, tìm tiếp. Dòng import, khai báo type hoặc truyền thêm field thường không phải dòng gây lỗi, trừ khi chính nó làm đổi hành vi.
+  - Lỗi do **thiếu** code (thiếu nhánh, quên sửa nơi gọi) → trỏ vào dòng `+`/`-` khiến phần thiếu đó trở nên cần thiết.
+  - Nơi cần sửa có thể khác dòng gây lỗi; ghi nơi cần sửa trong **Cách sửa**.
+  - Không tìm được dòng `+`/`-` nào gây lỗi → không phải lỗi của diff, bỏ.
 - Đọc lại đúng đoạn code (số dòng hiện tại, không theo trí nhớ).
 - Viết được **kịch bản cụ thể**: input / trạng thái nào → kết quả sai gì / crash ở đâu.
 - Kiểm tra code ở chỗ khác chưa xử lý giùm (middleware, validate tầng trên, constraint DB, type đã chặn).
@@ -54,21 +65,9 @@ Nhãn (chỉ cho lỗi đã qua bước "Do diff gây ra?" ở mục 4):
 - **quan trọng**: bug làm sai hành vi, lỗ hổng bảo mật, mất/hỏng dữ liệu, breaking change không chủ ý, vi phạm rule bắt buộc của repo.
 - **nhỏ**: không gây sai hành vi (đặt tên, trùng lặp nhỏ, dọn dẹp, log).
 
-Output trong chat, xếp quan trọng → nhỏ:
+Viết báo cáo trong chat **đúng theo mẫu** `references/report-template.md` (đọc file này trước khi viết): kết luận → bảng tóm tắt → chi tiết từng lỗi quan trọng → bảng lỗi nhỏ → đã kiểm tra. Không thay mẫu bằng danh sách đoạn văn dài.
 
-```
-## Kết quả review: <target>  (<n> quan trọng · <n> nhỏ)
-
-### quan trọng
-1. [file.ts:42](path/file.ts#L42) — <lỗi là gì, một câu>
-   Kịch bản: <input/trạng thái> → <kết quả sai>
-   Sửa: <cách sửa cụ thể>
-   (nghi ngờ: <còn thiếu bằng chứng gì>)   ← chỉ khi chưa chứng minh được
-
-### nhỏ
-
-**Kết luận:** sẵn sàng tạo PR | sửa xong mục quan trọng rồi tạo PR | cần bàn lại thiết kế
-```
+Trước khi gửi, đối chiếu từng **dòng gây lỗi** với kết quả của script: đúng file, đúng số dòng, đúng dấu `+`/`-`, nội dung code khớp, link không có dấu cách và không còn chữ `LINE`. Sai thì sửa; không có dòng hợp lệ thì bỏ lỗi đó.
 
 - Không khen chung chung, không "nhìn chung ổn" khi chưa soát hết. Không có lỗi nào → nói rõ đã soát những gì.
 - Không báo lỗi trên code chưa đọc.
@@ -78,7 +77,7 @@ Output trong chat, xếp quan trọng → nhỏ:
 - Lỗi đổi hành vi → có test tái hiện fail trước rồi pass, nếu repo có test cho vùng đó; không thì nêu bước kiểm tra tay.
 - Mỗi sửa đổi tối thiểu, đúng phạm vi lỗi; không refactor kèm, không sửa bug cũ ở gần đó. Lỗi nằm ở nơi gọi bị diff làm hỏng → được sửa nơi gọi đó.
 - Chạy toàn bộ lệnh verify (`{files}` trong verify.json = file thuộc diff), đọc output. Lỗi do diff hoặc do lần sửa này gây ra → sửa tiếp tới khi hết hoặc báo rõ lỗi còn lại. Lỗi cũ, kể cả trong file thuộc diff → không sửa, không liệt kê từng lỗi. Lệnh còn fail chỉ vì lỗi cũ → ghi một dòng `<lệnh> còn fail do lỗi cũ`, không báo là pass.
-- Báo lại từng lỗi: `đã sửa` (file:line) · `bỏ qua` (lý do) · `không cần sửa` (vì sao kiểm chứng lại thấy không phải lỗi).
+- Báo lại bằng bảng `# | Lỗi | Kết quả | Ghi chú`, giữ số thứ tự trong báo cáo. Kết quả: `đã sửa` (ghi chú: file:line) · `bỏ qua` (lý do) · `không cần sửa` (vì sao kiểm chứng lại thấy không phải lỗi).
 - Không commit; gợi ý `dev-kit:commit` hoặc `dev-kit:create-pr`.
 
 ## 7. Khi nhận góp ý review (từ user, đồng nghiệp, bot)
