@@ -114,11 +114,11 @@ test('{files}: gồm file sửa và file mới; trừ file không đổi, đã x
     (cmd) => [{ run: `${cmd} {files}`, ext: ['.ts'] }],
   );
   const special = "src/mới & lạ $x it's.ts";
-  write(repo.dir, { 'src/mine.ts': '2', [special]: '1', '-flag.ts': '1', 'note.md': '2' });
+  write(repo.dir, { 'src/mine.ts': '2', [special]: '1', '-flag.ts': '1', '@args.ts': '1', 'note.md': '2' });
   fs.rmSync(path.join(repo.dir, 'src/gone.ts'));
   const res = repo.stop();
   assert.strictEqual(res.status, 2);
-  assert.deepStrictEqual(argsOf(res).sort(), ['./-flag.ts', 'src/mine.ts', special].sort());
+  assert.deepStrictEqual(argsOf(res).sort(), ['./-flag.ts', './@args.ts', './src/mine.ts', `./${special}`].sort());
 });
 
 test('{files}: không có file phù hợp → bỏ qua lệnh', () => {
@@ -148,10 +148,35 @@ test('cwd + {files}: chỉ lấy file trong package, đường dẫn tính từ 
   );
   write(repo.dir, { 'packages/api/a.ts': '2' });
   assertAllowed(repo.stop());
-  write(repo.dir, { 'packages/web/a.ts': '2' });
+  write(repo.dir, { 'packages/web/a.ts': '2', 'packages/web/@args.ts': '1' });
   const res = repo.stop();
   assert.strictEqual(res.status, 2);
-  assert.deepStrictEqual(argsOf(res), ['a.ts']);
+  assert.deepStrictEqual(argsOf(res).sort(), ['./@args.ts', './a.ts']);
+});
+
+test('{files}: tên chứa %VAR% không bị shell thay; Windows báo là chưa kiểm tra', (t) => {
+  process.env.VS_EXPAND = '" & echo INJECTED> injected.txt & rem "';
+  t.after(() => delete process.env.VS_EXPAND);
+  const repo = setup({ 'keep.ts': '1' }, ECHO_ARGS, (cmd) => [`${cmd} {files}`]);
+  const name = '%VS_EXPAND%.ts';
+  write(repo.dir, { [name]: '1' });
+
+  const res = repo.stop();
+  assert.ok(!fs.existsSync(path.join(repo.dir, 'injected.txt')));
+  if (process.platform !== 'win32') {
+    assert.deepStrictEqual(argsOf(res), [`./${name}`]);
+    return;
+  }
+  assert.strictEqual(res.status, 0, res.stderr);
+  const { systemMessage } = JSON.parse(res.stdout);
+  assert.match(systemMessage, /CHƯA kiểm tra/);
+  assert.ok(systemMessage.includes(name));
+
+  // File an toàn trong cùng lệnh vẫn được kiểm tra.
+  write(repo.dir, { 'keep.ts': '2' });
+  const mixed = repo.stop();
+  assert.strictEqual(mixed.status, 2);
+  assert.deepStrictEqual(argsOf(mixed), ['./keep.ts']);
 });
 
 test('cwd + lệnh cả package: nhận ra đường dẫn tính từ package', () => {

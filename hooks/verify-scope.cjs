@@ -38,19 +38,31 @@ function relativeToCwd(file, cwd) {
   return cwd === '.' ? file : file.slice(cwd.length + 1);
 }
 
-// Tên file đi vào shell → luôn quote; "./" để tên bắt đầu bằng "-" không bị hiểu là option.
-function quoteFile(file) {
-  const safe = file.startsWith('-') ? `./${file}` : file;
-  if (process.platform === 'win32') return `"${safe}"`;
-  return `'${safe.replace(/'/g, "'\\''")}'`;
+// cmd.exe thay %VAR% (và !VAR! nếu bật delayed expansion) ngay cả trong dấu nháy kép,
+// và không có cách escape an toàn khi qua shim .cmd → không đưa các tên này vào lệnh.
+function canQuote(arg) {
+  return process.platform !== 'win32' || !/[%!"\r\n]/.test(arg);
+}
+
+// Luôn thêm "./" để tool không hiểu tên bắt đầu bằng "-" là option, "@" là response file.
+function quoteFile(arg) {
+  if (process.platform === 'win32') return `"./${arg}"`;
+  return `'./${arg.replace(/'/g, "'\\''")}'`;
+}
+
+// File thuộc phạm vi lệnh {files} nhưng bị expandCommand bỏ ra; nơi gọi phải báo cho user.
+function unverifiedFiles(commands, changed, root) {
+  const skipped = commands.filter(isScoped).flatMap((command) =>
+    selectFiles(command, changed, root).filter((file) => !canQuote(relativeToCwd(file, command.cwd))));
+  return [...new Set(skipped)];
 }
 
 function expandCommand(command, files) {
   if (!isScoped(command)) return [command.run];
   const batches = [];
   let size = Infinity;
-  for (const file of files) {
-    const arg = quoteFile(relativeToCwd(file, command.cwd));
+  for (const name of files.map((file) => relativeToCwd(file, command.cwd)).filter(canQuote)) {
+    const arg = quoteFile(name);
     if (size + arg.length + 1 > MAX_FILES_CHARS) {
       batches.push([]);
       size = 0;
@@ -89,4 +101,4 @@ function relatedOutput(output, command, files, root) {
   return kept.join('\n');
 }
 
-module.exports = { normalizeCommand, isScoped, selectFiles, expandCommand, relatedOutput };
+module.exports = { normalizeCommand, isScoped, selectFiles, unverifiedFiles, expandCommand, relatedOutput };

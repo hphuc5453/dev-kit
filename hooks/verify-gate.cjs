@@ -13,7 +13,9 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { normalizeCommand, isScoped, selectFiles, expandCommand, relatedOutput } = require('./verify-scope.cjs');
+const {
+  normalizeCommand, isScoped, selectFiles, unverifiedFiles, expandCommand, relatedOutput,
+} = require('./verify-scope.cjs');
 
 const DEFAULT_MAX_ATTEMPTS = 3;
 const DEFAULT_TIMEOUT_SEC = 600;
@@ -171,21 +173,27 @@ function notifyUser(message) {
   process.stdout.write(JSON.stringify({ systemMessage: `[dev-kit verify-gate] ${message}` }));
 }
 
-function giveUp(failure, maxAttempts) {
-  notifyUser(
+function giveUp(failure, maxAttempts, notes) {
+  const message =
     `\`${failure.failed}\` vẫn fail sau ${maxAttempts} lần sửa. ` +
-      'Cho phép dừng để bạn xem; chạy lại lệnh verify để biết chi tiết.',
-  );
+    'Cho phép dừng để bạn xem; chạy lại lệnh verify để biết chi tiết.';
+  notifyUser([message, ...notes].join('\n'));
   process.exit(0);
 }
 
-function notifyOutside(commands) {
+function unverifiedNotes(files) {
+  if (files.length === 0) return [];
+  return [`CHƯA kiểm tra bằng lệnh {files} vì tên file có ký tự không an toàn với cmd.exe (%, !):\n${formatFiles(files)}`];
+}
+
+function outsideNotes(commands) {
+  if (commands.length === 0) return [];
   const list = commands.map((command) => `\`${command}\``).join(', ');
-  notifyUser(
+  return [
     `${list} fail nhưng output không báo lỗi ở file đã thay đổi nên không chặn. ` +
       'Có thể là lỗi có sẵn ở phần khác, lỗi gián tiếp do thay đổi này, ' +
       'hoặc lệnh không chạy được/quá thời gian. Chạy lại lệnh để xem chi tiết.',
-  );
+  ];
 }
 
 function handleBaseline(input, root) {
@@ -202,16 +210,17 @@ function handleStop(input, root, cfg) {
   if (changed.length === 0) return;
 
   const { failure, outside } = runAll(cfg, root, changed);
+  const notes = [...unverifiedNotes(unverifiedFiles(cfg.commands, changed, root)), ...outsideNotes(outside)];
   if (!failure) {
-    // Lưu cả khi chỉ có lỗi ngoài phạm vi, để không cảnh báo lặp lại mỗi lượt.
+    // Lưu cả khi chỉ có cảnh báo, để không cảnh báo lặp lại mỗi lượt.
     saveState(input.session_id, { ...state, lastPass: current, failCount: 0 });
-    if (outside.length > 0) notifyOutside(outside);
+    if (notes.length > 0) notifyUser(notes.join('\n'));
     return;
   }
   const attempt = (state.failCount || 0) + 1;
   if (attempt > cfg.maxAttempts) {
     saveState(input.session_id, { ...state, failCount: 0 });
-    giveUp(failure, cfg.maxAttempts);
+    giveUp(failure, cfg.maxAttempts, notes);
   }
   saveState(input.session_id, { ...state, failCount: attempt });
   blockStop(failure, attempt, cfg.maxAttempts);

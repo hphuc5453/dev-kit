@@ -449,6 +449,7 @@ Những điều cần biết:
 - Với lệnh không có `{files}`, hook nhận biết lỗi qua đường dẫn file trong output. Nếu thay đổi của bạn chỉ gây lỗi ở file khác (ví dụ đổi type làm hỏng nơi gọi), hook chỉ cảnh báo, không chặn. CI chạy cả repo vẫn cần thiết.
 - Nếu output không có đường dẫn đầy đủ (ví dụ `go test` chỉ in tên file), hook không nhận ra lỗi và chỉ cảnh báo. Nên dùng `{files}` khi tool hỗ trợ.
 - Tool in đường dẫn tính từ package (hay gặp ở monorepo) thì phải đặt `cwd`.
+- Đường dẫn trong `{files}` luôn bắt đầu bằng `./`. Trên Windows, đường dẫn có `%` hoặc `!` không được đưa vào lệnh vì `cmd.exe` có thể thay chúng bằng biến môi trường. Hook báo cho bạn các file chưa được kiểm tra này.
 
 Khi bị chặn, Claude được dặn phải sửa thật: không tắt rule, không thêm `eslint-disable` hay `noqa` để lách. Nếu thật sự không sửa được, Claude phải giải thích lý do cho bạn.
 
