@@ -34,7 +34,13 @@ Tự làm plan, từng task một, trong phiên này. Plan đã làm phần suy 
    - **Code sai** → tìm nguyên nhân gốc theo bước 2 của `dev-kit:fix-bug` (lần ngược, mỗi lần một giả thuyết). Không vá triệu chứng cho khớp output.
    - **Plan sai** (bước mâu thuẫn spec, interface không khớp, lệnh không thể chạy) → thay đổi nhỏ nhất thoả spec, ghi vào mục Quyết định, làm tiếp.
 3. Output dài (test suite, build) → ghi ra file trong scratchpad, đọc phần cuối; không đổ cả vào context.
-4. Commit theo bước commit của plan. Một task nhiều commit cũng được. Ghi tick checkbox vào file plan trong cùng lượt với commit, không để dồn.
+4. **Dọn code** trước lần verify cuối và commit cuối của task: đọc lại toàn bộ diff của task (kể cả phần đã commit), đối chiếu mục "Viết code đơn giản". Sửa tên chưa rõ, bỏ trùng lặp, gộp hàm bị tách vụn, bỏ phần thừa. Không đổi hành vi, không dọn code ngoài phạm vi task, giữ nguyên tên và chữ ký trong Interfaces. Có sửa → chạy lại verify của task, kể cả bước kiểm tra tay bị ảnh hưởng.
+5. Commit theo bước commit của plan. Một task nhiều commit cũng được. Ghi tick checkbox vào file plan trong cùng lượt với commit, không để dồn.
+
+### Viết code đơn giản (cả hai chế độ)
+- Chọn cách đơn giản nhất đáp ứng đúng spec và chuẩn code của repo.
+- Chỉ tách hàm khi nó là một ý trọn vẹn, có tên rõ; không tách chỉ để qua lint. Lint báo vượt ngưỡng → đơn giản hoá logic trước; vẫn vượt thì tách theo ý trọn vẹn. Không tắt rule.
+- Không thêm option, lớp trừu tượng hay phần xử lý phòng hờ khi spec, test hoặc lỗi thực tế không cần. "Điểm cần soát kỹ" của plan và validate input từ bên ngoài vẫn phải xử lý, không tính là phòng hờ.
 
 ### Chế độ TDD
 - **Không có code sản phẩm khi chưa có test fail trước.** Viết test → chạy → thấy fail **đúng lý do** (không phải lỗi cú pháp, import sai) → code tối thiểu → chạy thấy pass → dọn code, vẫn pass.
@@ -51,7 +57,8 @@ Tự làm plan, từng task một, trong phiên này. Plan đã làm phần suy 
 ## 3. Hợp đồng hoàn thành task
 Trước khi coi task là xong, mọi điều sau phải đúng, có bằng chứng trong phiên này (không suy ra từ việc diff trông đúng):
 - Mọi lệnh trong task đã chạy và đã đọc output; mọi `Expected:` đã so với output thật.
-- Lần chạy verify cuối của task pass (TDD: test của task + test liên quan; skip-test: toàn bộ verify).
+- Đã đọc lại diff của task và dọn code (mục 2, bước 4).
+- Lần chạy verify cuối của task, sau khi dọn code, pass (TDD: test của task + test liên quan; skip-test: toàn bộ verify).
 - Mọi lệch khỏi plan đã có dòng trong mục Quyết định.
 - Mọi checkbox của task đã tick, commit đã tạo.
 
