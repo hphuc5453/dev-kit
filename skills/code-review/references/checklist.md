@@ -1,6 +1,6 @@
 # Checklist review
 
-Đi qua theo nhóm thay đổi. Không phải mục nào cũng áp dụng; bỏ qua mục không liên quan, không ghi "N/A".
+Chỉ soát phần thay đổi trong diff và ảnh hưởng của nó, không dùng checklist này để tìm bug trong code cũ. Đi qua theo nhóm thay đổi. Không phải mục nào cũng áp dụng; bỏ qua mục không liên quan, không ghi "N/A".
 
 ## Logic và edge case
 - Điều kiện biên: rỗng, null/undefined, 0, số âm, rất lớn, chuỗi có khoảng trắng/Unicode, mảng một phần tử.
@@ -49,11 +49,11 @@
 
 ## Rule của repo và độ phức tạp
 - Vi phạm quy tắc trong CLAUDE.md / code-standards (cấu trúc thư mục, đặt tên, chiều phụ thuộc giữa module).
-- Ngưỡng: hàm ≤ 50 dòng · cyclomatic ≤ 10 · lồng ≤ 3 · tham số ≤ 4 · file ≤ 300 dòng (hoặc ngưỡng chặt hơn của repo).
-- Lint đã bị tắt bằng comment (`eslint-disable`, `# noqa`, `@ts-ignore`) không có lý do.
+- Ngưỡng: hàm ≤ 50 dòng · cyclomatic ≤ 10 · lồng ≤ 3 · tham số ≤ 4 · file ≤ 300 dòng (hoặc ngưỡng chặt hơn của repo). Chỉ báo khi diff làm vượt ngưỡng, hoặc làm phần đã vượt ngưỡng tăng thêm.
+- Diff thêm comment tắt lint (`eslint-disable`, `# noqa`, `@ts-ignore`) không có lý do.
 
 ## Code thừa
 - Thay đổi không thuộc mục đích của PR (scope creep).
-- Code chết, log debug, comment code cũ, TODO không có ticket.
-- Trùng lặp với hàm/component đã có sẵn trong repo (Grep trước khi báo).
-- Abstraction chỉ dùng một chỗ.
+- Diff thêm code chết, log debug, code bị comment, TODO không có ticket; hoặc làm code đang dùng thành code chết.
+- Code mới trùng lặp với hàm/component đã có sẵn trong repo (Grep trước khi báo).
+- Abstraction mới chỉ dùng một chỗ.
