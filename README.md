@@ -14,7 +14,7 @@ Hướng dẫn chi tiết (cách gọi từng skill, cấu hình verify-gate, v�
 | Lập plan chia task (TDD hoặc `--skip-test`) | `/dev-kit:write-plan` |
 | Triển khai plan tuần tự trong một phiên | `/dev-kit:execute-plan` |
 | Chấm từng yêu cầu sau khi code | `/dev-kit:recheck-spec` |
-| Review diff / PR, chỉ phần thay đổi (`--fix` để sửa) | `/dev-kit:code-review` |
+| Review diff / PR, chỉ phần thay đổi (`--fix` để sửa) | `/dev-kit:code-review` (khác `/code-review` có sẵn của Claude Code) |
 | Commit theo rule repo (`--vi`) | `/dev-kit:commit` |
 | Commit + push + mở PR (`--vi`, `--draft`, `--base`) | `/dev-kit:create-pr` |
 | Sửa bug theo nguyên nhân gốc | `/dev-kit:fix-bug` |
@@ -87,7 +87,7 @@ Hàm ≤ 50 dòng · cyclomatic ≤ 10 · cognitive ≤ 15 · lồng ≤ 3 · th
 ## Phát triển
 
 ```
-npm test    # chạy mọi *.test.cjs trong tests/: hook verify-gate, script detect-stack, cấu trúc skill (node:test, không cần dependency)
+npm test    # chạy mọi *.test.cjs trong tests/: hook verify-gate, script detect-stack và annotate-diff, cấu trúc skill (node:test, không cần dependency)
 ```
 
 ## Ghi công

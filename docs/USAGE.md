@@ -312,11 +312,14 @@ Kết quả được thêm vào cuối file spec-check dưới mục `## Kết q
 /dev-kit:code-review 42           # review PR #42 (cần gh)
 ```
 
+> **Gõ đủ `/dev-kit:code-review`.** Claude Code có sẵn một skill khác tên `/code-review`, với quy tắc và cách trình bày riêng. Nếu kết quả có `🟣 Pre-existing` và `Failure scenario` thì đó là skill có sẵn, không phải dev-kit.
+
 - **Chỉ review phần thay đổi**: chỉ báo lỗi do diff gây ra hoặc làm tệ hơn, kể cả khi thay đổi làm hỏng nơi gọi nằm ngoài diff. Bug cũ không liên quan được bỏ qua hoàn toàn: không báo, không sửa, không ghi tech-debt.
 - Đọc CLAUDE.md, code-standards, plan / spec-check (nếu có). Code ngoài diff (hàm bao quanh, nơi gọi) chỉ được đọc khi cần để hiểu và kiểm chứng thay đổi, không để tìm bug cũ.
 - Soát theo checklist: logic và edge case, bảo mật, breaking change, dữ liệu/migration, hiệu năng, xử lý lỗi, test, rule của repo và ngưỡng độ phức tạp, code thừa.
 - **Mỗi lỗi được kiểm chứng** trước khi báo: phải có kịch bản cụ thể (input nào → sai gì). Chưa chứng minh được thì gắn nhãn `nghi ngờ`.
-- Kết quả trong chat, xếp theo: **quan trọng** (bug, bảo mật, mất dữ liệu...) · **nhỏ**. Mỗi lỗi có cách sửa và link `file:line` tới dòng gây lỗi trong diff (hoặc dòng gần nhất nếu lỗi do xoá code).
+- Kết quả trong chat theo thứ tự: kết luận → bảng tóm tắt (🔴 quan trọng · 🟡 nhỏ) → chi tiết lỗi quan trọng (có bảng so sánh trước/sau thay đổi, nếu có hành vi cũ để so) → bảng lỗi nhỏ → những gì đã và chưa kiểm tra.
+- Mỗi lỗi trỏ tới **dòng gây lỗi**, luôn là dòng được thêm hoặc xoá trong diff. Nếu lỗi hiện ra ở chỗ khác (có thể là code cũ), chỗ đó được ghi riêng. Script `annotate-diff.cjs` đánh số các dòng này và tạo link tới tab **Files changed** khi review PR.
 - `--fix`: sửa lỗi quan trọng và nhỏ đã kiểm chứng, chạy verify, báo từng lỗi đã sửa / bỏ qua. Lỗi verify cũ không bị sửa, kể cả trong file thuộc diff; nếu lệnh còn fail vì lỗi cũ, skill chỉ báo một dòng. Không commit.
 
 Có góp ý review từ người khác? Dán vào và nói "xử lý review này": skill kiểm tra từng góp ý trên code thật, hỏi lại mục chưa rõ trước khi sửa, phản biện có bằng chứng nếu góp ý sai.
@@ -576,6 +579,7 @@ Gặp bug trong lúc làm: dùng `/dev-kit:fix-bug <mô tả>`, xong quay lại 
 
 | Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
+| Lỗi hook `Cannot find module '...\.claude\hooks\<tên>.cjs'` | `~/.claude/settings.json` gọi script không còn tồn tại. Đây không phải hook của dev-kit: hook của dev-kit nằm trong thư mục plugin, không nằm trong `~/.claude/hooks` | Khôi phục script, hoặc xoá mục gọi script đó trong `hooks` của `~/.claude/settings.json` rồi khởi động lại phiên |
 | Hook không chạy | Không dùng `execute-plan`/`fix-bug` hoặc đã chuyển sang skill khác (xem [mục 12](#12-hook-verify-gate)), repo thiếu `.claude/verify.json`, không phải git repo, hoặc `DEV_KIT_VERIFY=off` đang được đặt | Chạy `/dev-kit:setup`; kiểm tra `git status`; kiểm tra env |
 | Hook không chạy dù đã có file | `commands` rỗng, JSON sai cú pháp, hoặc plugin chưa được nạp | Kiểm tra JSON; chạy `/plugin` để xem dev-kit đã bật chưa; khởi động lại phiên |
 | `node: command not found` | Node chưa có trong `PATH` của Claude Code | Cài Node hoặc thêm vào `PATH`, rồi mở lại Claude Code |
@@ -607,4 +611,4 @@ dev-kit chỉ cho phép siết chặt hơn. Với code cũ vi phạm, hãy dùng
 Không trực tiếp. Hãy export ra `.pdf`, `.md` hoặc `.docx` rồi đặt vào repo, hoặc dán nội dung vào lệnh.
 
 **Phát triển dev-kit thì test thế nào?**
-Chạy `npm test` ở thư mục dev-kit (test hook verify-gate, điều kiện bật và phạm vi file, script detect-stack và cấu trúc skill bằng `node:test`, không cần cài dependency). Sau khi sửa, chạy `/plugin marketplace update dev-kit` rồi khởi động lại phiên để dùng bản mới.
+Chạy `npm test` ở thư mục dev-kit (test hook verify-gate, điều kiện bật và phạm vi file, script detect-stack, annotate-diff và cấu trúc skill bằng `node:test`, không cần cài dependency). Sau khi sửa, chạy `/plugin marketplace update dev-kit` rồi khởi động lại phiên để dùng bản mới.
