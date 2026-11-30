@@ -71,7 +71,7 @@ Task sau đụng cùng interface → đọc lại mục này, không dựa vào 
 Xong task cuối:
 1. Chạy toàn bộ verify của repo một lần nữa, đọc output.
 2. Tự review toàn branch (`git diff <main>...HEAD`) theo `dev-kit:code-review` (checklist trong `references/checklist.md` của skill đó), kèm "Điểm cần soát kỹ" của plan: kiểm tra từng dòng có thật sự được xử lý.
-3. Lỗi `quan trọng` → sửa trong **một** lượt: mỗi lỗi có test tái hiện fail trước rồi pass (TDD) hoặc bước kiểm tra lại cụ thể (skip-test), rồi chạy lại toàn bộ verify. Lỗi `nhỏ` → không sửa, liệt kê cho user. Lỗi `có sẵn từ trước` → ghi `docs/tech-debt.md`.
+3. Lỗi `quan trọng` → sửa trong **một** lượt: mỗi lỗi có test tái hiện fail trước rồi pass (TDD) hoặc bước kiểm tra lại cụ thể (skip-test), rồi chạy lại toàn bộ verify. Lỗi `nhỏ` → không sửa, liệt kê cho user. Chỉ review phần thay đổi, không tìm, báo hay sửa bug cũ.
 4. Ghi rõ với user đây là **tự review của chính người viết code**, yếu hơn một lượt review độc lập; đề xuất chạy `dev-kit:code-review` trong phiên mới nếu thay đổi lớn hoặc rủi ro.
 
 ## 6. Báo cáo
