@@ -25,11 +25,19 @@ function makeRepo(commands) {
   return dir;
 }
 
-function hook(mode, dir, sessionId, env = {}) {
+function hook(mode, dir, sessionId, env = {}, extra = {}) {
   return spawnSync('node', [SCRIPT, mode], {
-    input: JSON.stringify({ session_id: sessionId, cwd: dir }),
+    input: JSON.stringify({ session_id: sessionId, cwd: dir, ...extra }),
     encoding: 'utf8',
     env: { ...process.env, ...env },
+  });
+}
+
+// Mở phiên rồi gọi fix-bug để bật gate.
+function startGated(dir, sessionId) {
+  hook('baseline', dir, sessionId);
+  hook('skill', dir, sessionId, {}, {
+    hook_event_name: 'UserPromptExpansion', expansion_type: 'slash_command', command_name: 'dev-kit:fix-bug',
   });
 }
 
@@ -47,14 +55,14 @@ test('không có verify.json → cho qua', () => {
 test('không thay đổi so với baseline → không chạy verify', () => {
   const dir = makeRepo([FAIL]);
   const sid = uid();
-  hook('baseline', dir, sid);
+  startGated(dir, sid);
   assert.strictEqual(hook('stop', dir, sid).status, 0);
 });
 
 test('có thay đổi + verify fail → exit 2 kèm output', () => {
   const dir = makeRepo([FAIL]);
   const sid = uid();
-  hook('baseline', dir, sid);
+  startGated(dir, sid);
   fs.writeFileSync(path.join(dir, 'a.txt'), 'changed\n');
   const res = hook('stop', dir, sid);
   assert.strictEqual(res.status, 2);
@@ -64,7 +72,7 @@ test('có thay đổi + verify fail → exit 2 kèm output', () => {
 test('fail quá maxAttempts → cho dừng với systemMessage', () => {
   const dir = makeRepo([FAIL]);
   const sid = uid();
-  hook('baseline', dir, sid);
+  startGated(dir, sid);
   fs.writeFileSync(path.join(dir, 'a.txt'), 'changed\n');
   assert.strictEqual(hook('stop', dir, sid).status, 2);
   assert.strictEqual(hook('stop', dir, sid).status, 2);
@@ -76,7 +84,7 @@ test('fail quá maxAttempts → cho dừng với systemMessage', () => {
 test('verify pass → lần stop sau cùng trạng thái không chạy lại', () => {
   const dir = makeRepo([PASS]);
   const sid = uid();
-  hook('baseline', dir, sid);
+  startGated(dir, sid);
   fs.writeFileSync(path.join(dir, 'a.txt'), 'x\n');
   assert.strictEqual(hook('stop', dir, sid).status, 0);
   fs.writeFileSync(path.join(dir, '.claude', 'verify.json'), JSON.stringify({ commands: [FAIL] }));
@@ -86,6 +94,8 @@ test('verify pass → lần stop sau cùng trạng thái không chạy lại', (
 
 test('DEV_KIT_VERIFY=off → cho qua', () => {
   const dir = makeRepo([FAIL]);
+  const sid = uid();
+  startGated(dir, sid);
   fs.writeFileSync(path.join(dir, 'a.txt'), 'changed\n');
-  assert.strictEqual(hook('stop', dir, uid(), { DEV_KIT_VERIFY: 'off' }).status, 0);
+  assert.strictEqual(hook('stop', dir, sid, { DEV_KIT_VERIFY: 'off' }).status, 0);
 });

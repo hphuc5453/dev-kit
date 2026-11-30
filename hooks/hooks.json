@@ -1,5 +1,5 @@
 {
-  "description": "dev-kit verify-gate: ghi baseline lúc mở phiên, chạy lệnh verify trước khi Claude kết thúc lượt, chỉ chặn vì lỗi ở file đã thay đổi.",
+  "description": "dev-kit verify-gate: chỉ bật khi dùng execute-plan hoặc fix-bug; chạy lệnh verify trước khi Claude kết thúc lượt, chỉ chặn vì lỗi ở file đã thay đổi.",
   "hooks": {
     "SessionStart": [
       {
@@ -8,6 +8,29 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/verify-gate.cjs\" baseline",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/verify-gate.cjs\" skill",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/verify-gate.cjs\" skill",
             "timeout": 30
           }
         ]

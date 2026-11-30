@@ -6,7 +6,7 @@ argument-hint: "[đường dẫn repo, mặc định thư mục hiện tại]"
 
 # dev-kit:setup
 
-Mục tiêu: sau skill này, repo có **rule rõ ràng** (CLAUDE.md + code-standards), **ngưỡng độ phức tạp được lint đo**, và **verify-gate ép các file đã thay đổi phải sạch** trước khi Claude báo xong.
+Mục tiêu: sau skill này, repo có **rule rõ ràng** (CLAUDE.md + code-standards), **ngưỡng độ phức tạp được lint đo**, và **verify-gate ép các file đã thay đổi phải sạch** trước khi Claude báo xong (chỉ khi dùng `dev-kit:execute-plan` hoặc `dev-kit:fix-bug`).
 
 Nguyên tắc:
 - **Không ghi đè** file của user. File đã có → đề xuất phần bổ sung (diff ngắn), chờ đồng ý.

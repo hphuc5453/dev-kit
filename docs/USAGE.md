@@ -411,23 +411,38 @@ Dùng khi code **chạy được** nhưng bạn không hiểu vì sao AI (hoặc
 
 ## 12. Hook verify-gate
 
-Hook chặn Claude báo "xong" khi typecheck, lint hoặc test còn báo lỗi ở **các file đã thay đổi**. Lỗi ở file khác (code cũ, phần của member khác) không chặn. Bạn không cần gọi nó; hook tự chạy.
+Hook chặn Claude báo "xong" khi typecheck, lint hoặc test còn báo lỗi ở **các file đã thay đổi**, **chỉ khi đang dùng `/dev-kit:execute-plan` hoặc `/dev-kit:fix-bug`**. Lỗi ở file khác (code cũ, phần của member khác) không chặn. Bạn không cần gọi hook; nó tự chạy.
 
 ### Điều kiện hoạt động
-Hook chỉ chạy khi **đủ cả ba** điều kiện:
+Hook chỉ chạy khi **đủ cả bốn** điều kiện:
 1. Thư mục làm việc nằm trong git repo.
 2. Repo có `.claude/verify.json` với `commands` không rỗng.
 3. Biến môi trường `DEV_KIT_VERIFY` khác `off`.
+4. Hook đang **bật**, tức là bạn đang dùng `execute-plan` hoặc `fix-bug`.
+
+| Việc xảy ra | Hook |
+|---|---|
+| Gọi `execute-plan` hoặc `fix-bug` (bạn gõ hoặc Claude tự gọi) | Bật |
+| Nhắn tiếp bình thường, không gọi skill (vd duyệt cách sửa của `fix-bug`) | Giữ nguyên |
+| Claude tự gọi `commit` hoặc `code-review` (các bước trong `execute-plan`) | Giữ nguyên |
+| Gọi bất kỳ skill nào khác, hoặc bạn tự gõ `/dev-kit:commit`, `/dev-kit:code-review` | Tắt |
+| Mở phiên mới hoặc `/clear` | Tắt |
+| Resume phiên cũ | Giữ nguyên |
+
+Skill khác cũng tính cả skill ngoài dev-kit. Nếu hook bị tắt khi đang làm dở, gọi lại `execute-plan` hoặc `fix-bug` để bật lại. Hook chỉ tính các thay đổi từ lúc bật lại.
+
+Tắt hook không bỏ các bước verify ghi trong chính skill, ví dụ `recheck-spec` và `code-review --fix` vẫn tự chạy lệnh verify.
 
 Thiếu một điều kiện thì hook không làm gì, nên cài dev-kit không ảnh hưởng tới repo chưa setup.
 
 ### Cách hoạt động
 ```
-Mở phiên (startup / resume / /clear)
+Hook chuyển từ tắt sang bật, hoặc resume phiên
   └─► ghi "dấu vân tay" working tree = git diff HEAD + danh sách file untracked
 
 Mỗi lần Claude định kết thúc lượt
-  ├─ working tree giống lúc mở phiên, hoặc giống lần pass gần nhất → bỏ qua (không tốn thời gian)
+  ├─ hook đang tắt → bỏ qua
+  ├─ working tree giống lúc ghi dấu vân tay, hoặc giống lần pass gần nhất → bỏ qua (không tốn thời gian)
   ├─ không có file nào chưa commit → bỏ qua
   └─ khác → chạy lần lượt từng lệnh trong verify.json, dừng ở lỗi đầu tiên thuộc file đã thay đổi
         ├─ tất cả pass → ghi nhận trạng thái này, cho dừng
@@ -548,7 +563,7 @@ Task: *"Thêm áp mã giảm giá ở checkout"*, spec ở `docs/specs/checkout.
 8. /dev-kit:create-pr --vi
 ```
 
-Task nhỏ, chỉ có một cách làm: sau bước 1 gõ `Làm task theo <spec-check>, không cần brainstorm, làm luôn`, rồi nhảy tới bước 5.
+Task nhỏ, chỉ có một cách làm: sau bước 1 gõ `Làm task theo <spec-check>, không cần brainstorm, làm luôn`, rồi nhảy tới bước 6 (verify-gate không chạy vì không dùng `execute-plan`).
 
 Task UI không cần file test: ở bước 3 thêm `--skip-test`; bước 4 sẽ chạy lint/typecheck/test có sẵn và cuối cùng đưa bạn danh sách kiểm tra tay.
 
@@ -560,7 +575,7 @@ Gặp bug trong lúc làm: dùng `/dev-kit:fix-bug <mô tả>`, xong quay lại 
 
 | Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
-| Hook không chạy | Repo thiếu `.claude/verify.json`, không phải git repo, hoặc `DEV_KIT_VERIFY=off` đang được đặt | Chạy `/dev-kit:setup`; kiểm tra `git status`; kiểm tra env |
+| Hook không chạy | Không dùng `execute-plan`/`fix-bug` hoặc đã chuyển sang skill khác (xem [mục 12](#12-hook-verify-gate)), repo thiếu `.claude/verify.json`, không phải git repo, hoặc `DEV_KIT_VERIFY=off` đang được đặt | Chạy `/dev-kit:setup`; kiểm tra `git status`; kiểm tra env |
 | Hook không chạy dù đã có file | `commands` rỗng, JSON sai cú pháp, hoặc plugin chưa được nạp | Kiểm tra JSON; chạy `/plugin` để xem dev-kit đã bật chưa; khởi động lại phiên |
 | `node: command not found` | Node chưa có trong `PATH` của Claude Code | Cài Node hoặc thêm vào `PATH`, rồi mở lại Claude Code |
 | Claude bị chặn vì lỗi không liên quan task | File đã thay đổi có sẵn lỗi cũ, hoặc lệnh có `{files}` vẫn kiểm tra cả repo (ví dụ `npm run lint -- {files}` với script `eslint .`) | Lỗi cũ: ghi vào `docs/tech-debt.md` và loại trừ đúng file đó. Lệnh sai: gọi thẳng tool với `{files}` |
@@ -582,7 +597,7 @@ Không. Ở repo không có `.claude/verify.json`, hook thoát ngay.
 Hook chỉ chặn và gửi lỗi cho Claude. Claude sẽ sửa trong lượt tiếp theo, giống như khi bạn báo lỗi cho Claude.
 
 **Tôi tự sửa file ngoài Claude thì hook có chạy không?**
-Có. Hook so sánh working tree trên máy bạn, không phân biệt bạn hay Claude sửa. Khi Claude kết thúc lượt tiếp theo, mọi thay đổi chưa commit đều được verify.
+Có, nếu hook đang bật. Hook so sánh working tree trên máy bạn, không phân biệt bạn hay Claude sửa. Nếu có thay đổi mới kể từ lúc hook bật, khi Claude kết thúc lượt tiếp theo, mọi file chưa commit đều được verify.
 
 **Có thể nới ngưỡng độ phức tạp cho repo của tôi không?**
 dev-kit chỉ cho phép siết chặt hơn. Với code cũ vi phạm, hãy dùng cơ chế "sửa dần" (loại trừ từng file, ghi vào tech-debt) thay vì nới ngưỡng.
@@ -591,4 +606,4 @@ dev-kit chỉ cho phép siết chặt hơn. Với code cũ vi phạm, hãy dùng
 Không trực tiếp. Hãy export ra `.pdf`, `.md` hoặc `.docx` rồi đặt vào repo, hoặc dán nội dung vào lệnh.
 
 **Phát triển dev-kit thì test thế nào?**
-Chạy `npm test` ở thư mục dev-kit (test hook verify-gate và phạm vi file, script detect-stack và cấu trúc skill bằng `node:test`, không cần cài dependency). Sau khi sửa, chạy `/plugin marketplace update dev-kit` rồi khởi động lại phiên để dùng bản mới.
+Chạy `npm test` ở thư mục dev-kit (test hook verify-gate, điều kiện bật và phạm vi file, script detect-stack và cấu trúc skill bằng `node:test`, không cần cài dependency). Sau khi sửa, chạy `/plugin marketplace update dev-kit` rồi khởi động lại phiên để dùng bản mới.
