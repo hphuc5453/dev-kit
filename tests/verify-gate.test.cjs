@@ -99,3 +99,46 @@ test('DEV_KIT_VERIFY=off → cho qua', () => {
   fs.writeFileSync(path.join(dir, 'a.txt'), 'changed\n');
   assert.strictEqual(hook('stop', dir, sid, { DEV_KIT_VERIFY: 'off' }).status, 0);
 });
+
+// Lệnh {files} fail nếu có file .txt chứa BAD. dirty.txt và new.txt đã có lỗi trước khi gọi skill.
+function makeRepoWithDirtyFiles() {
+  const dir = makeRepo([{ run: 'node check.cjs {files}', ext: ['.txt'] }]);
+  fs.writeFileSync(path.join(dir, 'check.cjs'), `
+    const bad = process.argv.slice(2).filter((f) => require('node:fs').readFileSync(f, 'utf8').includes('BAD'));
+    console.log(bad.join(' '));
+    process.exit(bad.length ? 1 : 0);
+  `);
+  fs.writeFileSync(path.join(dir, 'dirty.txt'), 'ok\n');
+  spawnSync('git', ['add', '.'], { cwd: dir });
+  spawnSync('git', ['commit', '-qm', 'setup'], { cwd: dir });
+  fs.writeFileSync(path.join(dir, 'dirty.txt'), 'BAD\n');
+  fs.writeFileSync(path.join(dir, 'new.txt'), 'BAD\n');
+  return dir;
+}
+
+test('file sửa dở từ trước khi gọi skill, không đổi thêm → không bị tính, kể cả sau resume', () => {
+  const dir = makeRepoWithDirtyFiles();
+  const sid = uid();
+  startGated(dir, sid);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'fixed\n');
+  assert.strictEqual(hook('stop', dir, sid).status, 0);
+
+  hook('baseline', dir, sid, {}, { source: 'resume' });
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'BAD\n');
+  const res = hook('stop', dir, sid);
+  assert.strictEqual(res.status, 2);
+  assert.match(res.stderr, /- a\.txt/);
+  assert.doesNotMatch(res.stderr, /dirty\.txt|new\.txt/);
+});
+
+test('file sửa dở từ trước nhưng bị sửa thêm sau khi gọi skill → vẫn bị tính', () => {
+  for (const file of ['dirty.txt', 'new.txt']) {
+    const dir = makeRepoWithDirtyFiles();
+    const sid = uid();
+    startGated(dir, sid);
+    fs.writeFileSync(path.join(dir, file), 'BAD, sửa thêm\n');
+    const res = hook('stop', dir, sid);
+    assert.strictEqual(res.status, 2, file);
+    assert.ok(res.stderr.includes(`- ${file}`), file);
+  }
+});
