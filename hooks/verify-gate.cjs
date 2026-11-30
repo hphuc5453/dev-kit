@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // dev-kit verify-gate.
 //   baseline: (SessionStart) ghi lại trạng thái working tree lúc mở phiên.
-//   stop:     (Stop) nếu working tree khác baseline và khác lần verify pass gần nhất,
+//   skill:    (UserPromptExpansion, PostToolUse Skill) bật gate khi gọi execute-plan/fix-bug,
+//             tắt khi chuyển sang skill khác. Cách quyết định: xem verify-trigger.cjs.
+//   stop:     (Stop) nếu gate đang bật và working tree khác baseline và khác lần verify pass gần nhất,
 //             chạy các lệnh trong <repo>/.claude/verify.json. Chỉ lỗi ở file đã thay đổi
 //             (chưa commit, gồm file untracked) → exit 2 để Claude sửa tiếp; lỗi ở file khác
 //             chỉ báo cho user, không chặn. Cách giới hạn phạm vi: xem verify-scope.cjs.
@@ -16,6 +18,7 @@ const path = require('node:path');
 const {
   normalizeCommand, isScoped, selectFiles, unverifiedFiles, expandCommand, relatedOutput,
 } = require('./verify-scope.cjs');
+const { gateChange } = require('./verify-trigger.cjs');
 
 const DEFAULT_MAX_ATTEMPTS = 3;
 const DEFAULT_TIMEOUT_SEC = 600;
@@ -198,11 +201,23 @@ function outsideNotes(commands) {
 
 function handleBaseline(input, root) {
   const state = loadState(input.session_id);
-  saveState(input.session_id, { ...state, baseline: fingerprint(root), failCount: 0 });
+  // Chỉ resume mới tiếp tục việc đang làm dở; phiên mới và /clear bắt đầu với gate tắt.
+  const active = input.source === 'resume' && state.active === true;
+  saveState(input.session_id, { ...state, active, baseline: fingerprint(root), failCount: 0 });
+}
+
+function handleSkill(input, root) {
+  const active = gateChange(input);
+  const state = loadState(input.session_id);
+  if (active === null || active === Boolean(state.active)) return;
+  // Baseline mới khi bật: thay đổi có từ trước skill không tự kích hoạt verify.
+  const baseline = active ? fingerprint(root) : state.baseline;
+  saveState(input.session_id, { ...state, active, baseline, failCount: 0 });
 }
 
 function handleStop(input, root, cfg) {
   const state = loadState(input.session_id);
+  if (!state.active) return;
   const current = fingerprint(root);
   if (current === state.baseline || current === state.lastPass) return;
 
@@ -236,6 +251,7 @@ function main() {
   if (!cfg) return;
 
   if (mode === 'baseline') handleBaseline(input, root);
+  if (mode === 'skill') handleSkill(input, root);
   if (mode === 'stop') handleStop(input, root, cfg);
 }
 

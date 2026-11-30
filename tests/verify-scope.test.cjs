@@ -36,13 +36,14 @@ function setup(files, scriptBody, buildCommands) {
   git(dir, 'commit', '-qm', 'init');
 
   const sessionId = `s-${process.pid}-${Math.random().toString(36).slice(2)}`;
-  const run = (mode) => spawnSync('node', [HOOK, mode], {
-    input: JSON.stringify({ session_id: sessionId, cwd: dir }),
+  const run = (mode, extra = {}) => spawnSync('node', [HOOK, mode], {
+    input: JSON.stringify({ session_id: sessionId, cwd: dir, ...extra }),
     encoding: 'utf8',
     env: { ...process.env, DEV_KIT_VERIFY: '' },
   });
   run('baseline');
-  return { dir, baseline: () => run('baseline'), stop: () => run('stop') };
+  run('skill', { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'dev-kit:execute-plan' } });
+  return { dir, baseline: () => run('baseline', { source: 'resume' }), stop: () => run('stop') };
 }
 
 const printAndFail = (lines) => `console.log(${JSON.stringify(lines.join('\n'))}); process.exitCode = 1;`;
