@@ -10,7 +10,7 @@ CLAUDE.md được nạp ở **mọi** phiên → giữ ≤ ~30 dòng. Chi tiế
 - Tuân theo [docs/code-standards.md](docs/code-standards.md) cho mọi code mới và code được sửa.
 - Ngưỡng độ phức tạp được lint enforce: hàm ≤ 50 dòng, cyclomatic ≤ 10, lồng ≤ 3, tham số ≤ 4, file ≤ 300 dòng. Không dùng disable-comment để lách — tách hàm.
 - Baseline verify, bug đã biết, nợ kỹ thuật: [docs/tech-debt.md](docs/tech-debt.md).
-- Verify trước khi xong việc: `<typecheck>` · `<lint>` · `<test>` — tất cả phải sạch (lint 0 error / 0 warning). Hook dev-kit verify-gate tự chạy các lệnh trong `.claude/verify.json`.
+- Verify trước khi xong việc: `<typecheck>` · `<lint>` · `<test>` — file đã thay đổi phải sạch (lint 0 error / 0 warning). Không sửa lỗi có sẵn ở file ngoài task (có thể là phần của người khác), chỉ báo lại. Hook dev-kit verify-gate tự chạy các lệnh trong `.claude/verify.json`.
 - Spec/tài liệu yêu cầu nằm ở: `<docs/specs/...>` (dùng `/dev-kit:check-spec`). File `*-spec-check.md` đã chốt là nguồn đúng cho yêu cầu: brainstorming/writing-plans đọc nó, không hỏi lại phần đã chốt.
 ```
 
@@ -42,12 +42,20 @@ Cập nhật: <YYYY-MM-DD>
 
 ```json
 {
-  "commands": ["<typecheck>", "<lint không auto-fix, fail khi có warning>", "<test>"],
+  "commands": [
+    "<typecheck cả project>",
+    { "run": "<lint không auto-fix, fail khi có warning> {files}", "ext": ["<.ts>"] },
+    { "run": "<chạy test liên quan> {files}", "ext": ["<.ts>"] }
+  ],
   "maxAttempts": 3,
   "timeoutSec": 600
 }
 ```
-- Thứ tự: nhanh trước, chậm sau (typecheck → lint → test). Dừng ở lệnh fail đầu tiên.
+- Thứ tự: nhanh trước, chậm sau (typecheck → lint → test). Hook chỉ chặn vì lỗi ở file đã thay đổi (chưa commit, gồm file mới).
+- `{files}` = các file đã thay đổi, đã quote sẵn (không đặt trong dấu nháy). Gọi thẳng tool nhận danh sách file, không qua script đã gắn sẵn `.` (vd `eslint .`). Ví dụ: `npx eslint --max-warnings 0 --no-warn-ignored {files}` (flat config), `ruff check --force-exclude {files}`, `npx vitest related --run --passWithNoTests {files}`, `npx jest --findRelatedTests --passWithNoTests {files}`.
+- `ext`: luôn khai báo khi dùng `{files}`, để không đưa `.md`, `.json`... vào tool.
+- Tool cần cả project (`tsc`, `mypy`, `go build`) hoặc không nhận danh sách file → không dùng `{files}`. Hook vẫn chạy cả repo nhưng chỉ chặn khi output có đường dẫn của file đã thay đổi.
+- Monorepo hoặc tool in đường dẫn tính từ package → tách lệnh theo package và đặt `"cwd": "packages/<tên>"`; không gộp qua turbo/nx.
 - Lint phải **fail khi có warning** (vd ESLint `--max-warnings 0`), nếu không ngưỡng warn sẽ không chặn được.
 - Lệnh chậm (e2e, build Docker) không đưa vào — chỉ những gì chạy được trong vài phút.
 - File này commit vào repo để cả team dùng chung.

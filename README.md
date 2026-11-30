@@ -19,7 +19,7 @@ Hướng dẫn chi tiết (cách gọi từng skill, cấu hình verify-gate, v�
 | Commit + push + mở PR (`--vi`, `--draft`, `--base`) | `/dev-kit:create-pr` |
 | Sửa bug theo nguyên nhân gốc | `/dev-kit:fix-bug` |
 | Giải thích vì sao code viết vậy + đề xuất hướng tốt hơn | `/dev-kit:explain-code` |
-| Ép typecheck/lint/test sạch trước khi Claude báo xong | hook `verify-gate` (Stop) |
+| Ép file đã thay đổi phải sạch typecheck/lint/test trước khi Claude báo xong | hook `verify-gate` (Stop) |
 
 Plugin đi kèm khuyến nghị: `security-guidance` (claude-plugins-official), cảnh báo bảo mật chạy ngầm.
 
@@ -65,9 +65,17 @@ Cập nhật sau khi sửa dev-kit: `/plugin marketplace update dev-kit` rồi k
 
 - Chỉ hoạt động ở repo có `.claude/verify.json` (do `/dev-kit:setup` tạo):
   ```json
-  { "commands": ["npm run typecheck", "npm run lint:check", "npm test"], "maxAttempts": 3, "timeoutSec": 600 }
+  {
+    "commands": [
+      "npm run typecheck",
+      { "run": "npx eslint --max-warnings 0 --no-warn-ignored {files}", "ext": [".ts", ".tsx"] }
+    ],
+    "maxAttempts": 3,
+    "timeoutSec": 600
+  }
   ```
-- Lúc mở phiên ghi baseline working tree. Khi Claude định dừng: nếu code **không đổi** so với baseline hoặc so với lần pass gần nhất → bỏ qua; ngược lại chạy lần lượt các lệnh, lệnh nào fail → chặn dừng, gửi output cho Claude sửa.
+- Lúc mở phiên ghi baseline working tree. Khi Claude định dừng: nếu code **không đổi** so với baseline hoặc so với lần pass gần nhất → bỏ qua; ngược lại chạy lần lượt các lệnh.
+- **Chỉ chặn vì file đã thay đổi** (chưa commit, gồm file mới): `{files}` được thay bằng danh sách file đó; lệnh không có `{files}` vẫn chạy cả repo nhưng chỉ chặn khi output báo lỗi ở file đã đổi. Lỗi ở file khác chỉ báo cho bạn, và Claude được dặn không sửa file khác. Chi tiết: [USAGE §12](docs/USAGE.md#12-hook-verify-gate).
 - Fail quá `maxAttempts` lần liên tiếp → cho dừng và báo user (tránh lặp vô hạn).
 - Tắt tạm: env `DEV_KIT_VERIFY=off`.
 

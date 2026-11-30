@@ -86,7 +86,7 @@ Expected: PASS
 
 - [ ] **Bước 2: Verify**
 
-Run: lần lượt các lệnh trong `.claude/verify.json` (vd `npm run typecheck`, `npm run lint:check`, `npm test`)
+Run: lần lượt các lệnh trong `.claude/verify.json`, `{files}` = file task đã đổi (vd `npm run typecheck`, `npm run lint:check`, `npm test`)
 Expected: tất cả exit 0
 
 - [ ] **Bước 3: Kiểm tra tay**

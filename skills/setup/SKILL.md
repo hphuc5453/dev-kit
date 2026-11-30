@@ -6,7 +6,7 @@ argument-hint: "[đường dẫn repo, mặc định thư mục hiện tại]"
 
 # dev-kit:setup
 
-Mục tiêu: sau skill này, repo có **rule rõ ràng** (CLAUDE.md + code-standards), **ngưỡng độ phức tạp được lint đo**, và **verify-gate ép phải sạch** trước khi Claude báo xong.
+Mục tiêu: sau skill này, repo có **rule rõ ràng** (CLAUDE.md + code-standards), **ngưỡng độ phức tạp được lint đo**, và **verify-gate ép các file đã thay đổi phải sạch** trước khi Claude báo xong.
 
 Nguyên tắc:
 - **Không ghi đè** file của user. File đã có → đề xuất phần bổ sung (diff ngắn), chờ đồng ý.
@@ -47,11 +47,11 @@ Thiếu lệnh typecheck/lint/test → nêu ra và đề xuất cách thêm; kh�
 3. **code-standards**: chưa có → tạo `docs/code-standards.md` từ `references/standards-template.md`, điền theo những gì khảo sát được (cấu trúc thư mục thật, quy ước đặt tên số đông). Có rồi → chỉ bổ sung §5 độ phức tạp nếu thiếu. Quy tắc clean code mặc định: `references/clean-code-rules.md` (dẫn link hoặc chép các mục repo chưa có).
 4. **CLAUDE.md**: theo `references/claude-md-template.md` — gọn, trỏ tới docs.
 5. **tech-debt.md**: tạo nếu chưa có, ghi baseline ở bước 2.
-6. **`.claude/verify.json`**: theo khung trong `references/claude-md-template.md`.
+6. **`.claude/verify.json`**: theo khung trong `references/claude-md-template.md`. Chuyển lệnh lint/test sang dạng `{files}` nếu tool hỗ trợ, để chỉ kiểm tra file đã thay đổi; không chép nguyên lệnh cả repo từ CI.
 7. Kiểm tra `.gitignore` không chặn `.claude/verify.json` (chỉ nên ignore `.claude/settings.local.json`).
 
 ### 4. Verify & báo cáo
-- Chạy lần lượt từng lệnh trong verify.json; tất cả phải pass (trừ phần đã loại trừ ở baseline).
+- Chạy lần lượt từng lệnh trong verify.json (thay `{files}` bằng vài file nguồn có thật, chạy trong `cwd` nếu có) để chắc lệnh chạy được. Lỗi có sẵn → ghi `docs/tech-debt.md`, không tự sửa code.
 - Báo user: file đã tạo/sửa (link), số vi phạm baseline, lệnh verify, và nhắc:
   - Plugin đi kèm khuyến nghị (nếu chưa cài): `security-guidance` từ `claude-plugins-official` (cảnh báo bảo mật chạy ngầm).
   - Flow làm task: `/dev-kit:check-spec` → `/dev-kit:brainstorm` → `/dev-kit:write-plan` → `/dev-kit:execute-plan` → `/dev-kit:recheck-spec` → `/dev-kit:code-review` → `/dev-kit:create-pr`; bug: `/dev-kit:fix-bug`.

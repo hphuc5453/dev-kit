@@ -45,7 +45,7 @@ Tự làm plan, từng task một, trong phiên này. Plan đã làm phần suy 
 
 ### Chế độ skip-test
 - Không viết file test mới (trừ khi user yêu cầu).
-- Bước verify: chạy **toàn bộ** lệnh trong `.claude/verify.json` (hoặc lint + typecheck + test đang có theo CLAUDE.md). Test cũ fail vì thay đổi của task → sửa code, không sửa/tắt test để cho pass (trừ khi spec đổi hành vi đó, khi ấy ghi vào mục Quyết định).
+- Bước verify: chạy **toàn bộ** lệnh trong `.claude/verify.json` (`{files}` = file task đã đổi và khớp `ext`, chạy trong `cwd` nếu có; hoặc lint + typecheck + test đang có theo CLAUDE.md). Lỗi có sẵn ở file ngoài task → không sửa, chỉ báo user. Test cũ fail vì thay đổi của task → sửa code, không sửa/tắt test để cho pass (trừ khi spec đổi hành vi đó, khi ấy ghi vào mục Quyết định).
 - Bước kiểm tra tay: làm được bằng công cụ trong phiên (gọi API local, chạy CLI, chạy script) → tự làm và ghi kết quả; cần người (UI, thiết bị thật) → gom vào danh sách Kiểm tra tay để đưa user ở cuối.
 
 ## 3. Hợp đồng hoàn thành task

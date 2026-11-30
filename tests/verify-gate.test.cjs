@@ -34,7 +34,8 @@ function hook(mode, dir, sessionId, env = {}) {
 }
 
 const uid = () => `t-${process.pid}-${Math.random().toString(36).slice(2)}`;
-const FAIL = 'node -e "console.error(\'lint boom\');process.exit(1)"';
+// Lệnh chạy cả repo, báo lỗi ở a.txt (file mà các test sửa).
+const FAIL = 'node -e "console.error(\'a.txt:1 lint boom\');process.exit(1)"';
 const PASS = 'node -e "process.exit(0)"';
 
 test('không có verify.json → cho qua', () => {
@@ -76,7 +77,7 @@ test('verify pass → lần stop sau cùng trạng thái không chạy lại', (
   const dir = makeRepo([PASS]);
   const sid = uid();
   hook('baseline', dir, sid);
-  fs.writeFileSync(path.join(dir, 'new.txt'), 'x\n');
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'x\n');
   assert.strictEqual(hook('stop', dir, sid).status, 0);
   fs.writeFileSync(path.join(dir, '.claude', 'verify.json'), JSON.stringify({ commands: [FAIL] }));
   // verify.json đổi nhưng nằm trong .claude/ đã commit → diff đổi → chạy lại và fail
