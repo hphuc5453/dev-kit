@@ -312,11 +312,12 @@ Kết quả được thêm vào cuối file spec-check dưới mục `## Kết q
 /dev-kit:code-review 42           # review PR #42 (cần gh)
 ```
 
-- Đọc CLAUDE.md, code-standards, plan / spec-check (nếu có), và đọc cả hàm bao quanh chỗ đổi, không chỉ dòng `+`.
+- **Chỉ review phần thay đổi**: chỉ báo lỗi do diff gây ra hoặc làm tệ hơn, kể cả khi thay đổi làm hỏng nơi gọi nằm ngoài diff. Bug cũ không liên quan được bỏ qua hoàn toàn: không báo, không sửa, không ghi tech-debt.
+- Đọc CLAUDE.md, code-standards, plan / spec-check (nếu có). Code ngoài diff (hàm bao quanh, nơi gọi) chỉ được đọc khi cần để hiểu và kiểm chứng thay đổi, không để tìm bug cũ.
 - Soát theo checklist: logic và edge case, bảo mật, breaking change, dữ liệu/migration, hiệu năng, xử lý lỗi, test, rule của repo và ngưỡng độ phức tạp, code thừa.
 - **Mỗi lỗi được kiểm chứng** trước khi báo: phải có kịch bản cụ thể (input nào → sai gì). Chưa chứng minh được thì gắn nhãn `nghi ngờ`.
-- Kết quả trong chat, xếp theo: **quan trọng** (bug do thay đổi này, bảo mật, mất dữ liệu) · **có sẵn từ trước** · **nhỏ**, mỗi lỗi có link `file:line` và cách sửa.
-- `--fix`: sửa lỗi quan trọng và nhỏ đã kiểm chứng, ghi lỗi có sẵn từ trước vào `docs/tech-debt.md`, chạy verify, báo từng lỗi đã sửa / bỏ qua. Không commit.
+- Kết quả trong chat, xếp theo: **quan trọng** (bug, bảo mật, mất dữ liệu...) · **nhỏ**. Mỗi lỗi có cách sửa và link `file:line` tới dòng gây lỗi trong diff (hoặc dòng gần nhất nếu lỗi do xoá code).
+- `--fix`: sửa lỗi quan trọng và nhỏ đã kiểm chứng, chạy verify, báo từng lỗi đã sửa / bỏ qua. Lỗi verify cũ không bị sửa, kể cả trong file thuộc diff; nếu lệnh còn fail vì lỗi cũ, skill chỉ báo một dòng. Không commit.
 
 Có góp ý review từ người khác? Dán vào và nói "xử lý review này": skill kiểm tra từng góp ý trên code thật, hỏi lại mục chưa rõ trước khi sửa, phản biện có bằng chứng nếu góp ý sai.
 
