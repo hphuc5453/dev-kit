@@ -52,8 +52,15 @@ Chỉ soát phần thay đổi trong diff và ảnh hưởng của nó, không d
 - Ngưỡng: hàm ≤ 50 dòng · cyclomatic ≤ 10 · lồng ≤ 3 · tham số ≤ 4 · file ≤ 300 dòng (hoặc ngưỡng chặt hơn của repo). Chỉ báo khi diff làm vượt ngưỡng, hoặc làm phần đã vượt ngưỡng tăng thêm.
 - Diff thêm comment tắt lint (`eslint-disable`, `# noqa`, `@ts-ignore`) không có lý do.
 
+## Dễ đọc
+Chỉ báo khi chỉ ra được chỗ gây khó hiểu và cách viết đơn giản hơn mà giữ nguyên hành vi; không báo vì sở thích. Nhãn `nhỏ`, trừ khi vi phạm rule bắt buộc của repo.
+- Logic phức tạp hơn mức cần thiết.
+- Hàm bị tách vụn: không phải một ý trọn vẹn, người đọc phải nhảy qua lại mới hiểu được luồng.
+- Tên không nói rõ ý định hoặc không khớp với việc code làm.
+
 ## Code thừa
 - Thay đổi không thuộc mục đích của PR (scope creep).
 - Diff thêm code chết, log debug, code bị comment, TODO không có ticket; hoặc làm code đang dùng thành code chết.
 - Code mới trùng lặp với hàm/component đã có sẵn trong repo (Grep trước khi báo).
-- Abstraction mới chỉ dùng một chỗ.
+- Abstraction mới chỉ dùng một chỗ (không tính hàm tách ra vì là một ý trọn vẹn, có tên rõ).
+- Option hoặc phần xử lý phòng hờ mà spec, test hoặc lỗi thực tế không cần (không tính validate input từ bên ngoài).

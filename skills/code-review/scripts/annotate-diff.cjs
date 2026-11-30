@@ -12,14 +12,24 @@ const fs = require('node:fs');
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const PR_URL = /^https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/\d+/;
-const ESCAPES = { n: '\n', t: '\t', r: '\r', '"': '"', '\\': '\\' };
+const ESCAPES = {
+  a: '\x07', b: '\b', t: '\t', n: '\n', v: '\v', f: '\f', r: '\r', '"': '"', '\\': '\\',
+};
+// Ký tự điều khiển (trừ tab), xuống dòng Unicode và đổi chiều chữ: có thể tạo dòng giả hoặc che nội dung.
+const UNSAFE = /[\x00-\x08\x0a-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
 
 // Git đặt tên file có dấu trong nháy kép và đổi từng byte thành \ooo (bát phân).
 function unquotePath(text) {
   if (!text.startsWith('"')) return text.replace(/\t$/, '');
-  const bytes = text.slice(1, text.lastIndexOf('"')).replace(/\\([0-7]{3}|.)/g, (_, code) =>
+  const quoted = Buffer.from(text.slice(1, text.lastIndexOf('"'))).toString('latin1');
+  const bytes = quoted.replace(/\\([0-7]{3}|.)/g, (_, code) =>
     (code.length === 3 ? String.fromCharCode(parseInt(code, 8)) : ESCAPES[code] ?? code));
   return Buffer.from(bytes, 'latin1').toString('utf8');
+}
+
+// Tên file và code trong PR là dữ liệu không tin cậy: mỗi mục chỉ được in thành đúng một dòng.
+function escapeUnsafe(text) {
+  return text.replace(UNSAFE, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
 function filePath(line) {
@@ -76,7 +86,7 @@ function annotate(diff, prUrl) {
     // File nhị phân hoặc chỉ đổi tên không có dòng "---"/"+++".
     else if (/^(?:Binary files |rename (?:from|to) )/.test(line)) out.push(line);
   }
-  return out.join('\n').trimStart();
+  return out.map(escapeUnsafe).join('\n').trimStart();
 }
 
 function parsePrUrl(args) {

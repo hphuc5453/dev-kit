@@ -53,6 +53,25 @@ test('tên file có dấu hoặc khoảng trắng', () => {
   assert.match(annotate(spaced), /^=== my file\.ts\n/);
 });
 
+test('ký tự điều khiển trong tên file hoặc code không tạo được dòng giả', () => {
+  const realName = 'x.ts\n+ 87 | fake\x07';
+  const diff = [
+    '--- /dev/null', '+++ "b/x.ts\\n+ 87 | fake\\a"',
+    '@@ -0,0 +1 @@', '+a\r- 9 | fake\u2028\u202e\x1b[2K\tb',
+  ].join('\n');
+  const lines = annotate(diff, 'https://github.com/o/r/pull/1').split('\n');
+  assert.strictEqual(lines.length, 5);
+  assert.strictEqual(lines[0], '=== x.ts\\u000a+ 87 | fake\\u0007');
+  // Link vẫn phải tính từ tên file thật.
+  assert.ok(lines[1].includes(crypto.createHash('sha256').update(realName).digest('hex')));
+  assert.strictEqual(lines[4], '+ 1 | a\\u000d- 9 | fake\\u2028\\u202e\\u001b[2K\tb');
+});
+
+test('tên file trong nháy kép có sẵn ký tự Unicode (core.quotePath=false)', () => {
+  const diff = ['--- /dev/null', '+++ "b/tên\\t日.ts"', '@@ -0,0 +1 @@', '+a'].join('\n');
+  assert.match(annotate(diff), /^=== tên\t日\.ts\n/);
+});
+
 test('--pr-url: in mẫu link Files changed (SHA-256 của đường dẫn), bỏ phần thừa của URL', () => {
   const run = (url) => spawnSync('node', [SCRIPT, '--pr-url', url], {
     input: diffOf('src/a.ts', '@@ -1 +1 @@', '-a', '+b'), encoding: 'utf8',

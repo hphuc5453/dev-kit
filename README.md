@@ -76,7 +76,7 @@ Cập nhật sau khi sửa dev-kit: `/plugin marketplace update dev-kit` rồi k
   ```
 - **Chỉ chạy khi dùng `/dev-kit:execute-plan` hoặc `/dev-kit:fix-bug`** (bạn gõ hoặc Claude tự gọi). Chuyển sang skill khác, `/clear` hoặc mở phiên mới thì tắt; riêng `commit` và `code-review` do Claude tự gọi giữa chừng thì không tắt.
 - Lúc gọi skill ghi baseline working tree. Khi Claude định dừng: nếu code **không đổi** so với baseline hoặc so với lần pass gần nhất → bỏ qua; ngược lại chạy lần lượt các lệnh.
-- **Chỉ chặn vì file đã thay đổi** (chưa commit, gồm file mới): `{files}` được thay bằng danh sách file đó; lệnh không có `{files}` vẫn chạy cả repo nhưng chỉ chặn khi output báo lỗi ở file đã đổi. Lỗi ở file khác chỉ báo cho bạn, và Claude được dặn không sửa file khác. Chi tiết: [USAGE §12](docs/USAGE.md#12-hook-verify-gate).
+- **Chỉ chặn vì file đã thay đổi** (chưa commit, gồm file mới; không tính file sửa dở từ trước khi gọi skill mà không đổi thêm): `{files}` được thay bằng danh sách file đó; lệnh không có `{files}` vẫn chạy cả repo nhưng chỉ chặn khi output báo lỗi ở file đã đổi. Lỗi ở file khác chỉ báo cho bạn, và Claude được dặn không sửa file khác. Chi tiết: [USAGE §12](docs/USAGE.md#12-hook-verify-gate).
 - Fail quá `maxAttempts` lần liên tiếp → cho dừng và báo user (tránh lặp vô hạn).
 - Tắt tạm: env `DEV_KIT_VERIFY=off`.
 

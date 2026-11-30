@@ -5,8 +5,8 @@
 //             tắt khi chuyển sang skill khác. Cách quyết định: xem verify-trigger.cjs.
 //   stop:     (Stop) nếu gate đang bật và working tree khác baseline và khác lần verify pass gần nhất,
 //             chạy các lệnh trong <repo>/.claude/verify.json. Chỉ lỗi ở file đã thay đổi
-//             (chưa commit, gồm file untracked) → exit 2 để Claude sửa tiếp; lỗi ở file khác
-//             chỉ báo cho user, không chặn. Cách giới hạn phạm vi: xem verify-scope.cjs.
+//             (chưa commit, gồm file untracked; trừ file sửa dở từ trước khi bật gate mà không đổi thêm)
+//             → exit 2 để Claude sửa tiếp; lỗi ở file khác chỉ báo cho user, không chặn. Cách giới hạn phạm vi: xem verify-scope.cjs.
 // Repo không có .claude/verify.json → không làm gì. Tắt tạm: DEV_KIT_VERIFY=off.
 'use strict';
 
@@ -70,6 +70,26 @@ function untrackedFiles(root) {
 function changedFiles(root) {
   const tracked = listFiles(['diff', '--name-only', '--no-relative', 'HEAD'], root);
   return [...new Set([...tracked, ...untrackedFiles(root)])];
+}
+
+function fileHash(file) {
+  try {
+    return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
+  } catch {
+    return null; // file đã xoá hoặc không đọc được
+  }
+}
+
+// Nội dung các file đang sửa dở, dạng [file, hash], ghi lại lúc bật gate.
+function dirtySnapshot(root) {
+  return changedFiles(root).map((file) => [file, fileHash(path.join(root, file))]);
+}
+
+// Bỏ file đã sửa dở từ trước khi bật gate và từ đó tới giờ không đổi: không thuộc việc đang làm.
+function changedSince(snapshot, root) {
+  const before = new Map(snapshot);
+  return changedFiles(root).filter((file) =>
+    !before.has(file) || before.get(file) !== fileHash(path.join(root, file)));
 }
 
 function untrackedSignature(root) {
@@ -164,7 +184,9 @@ function blockStop(failure, attempt, maxAttempts) {
   process.stderr.write(
     `[dev-kit verify-gate] Lệnh verify fail (lần ${attempt}/${maxAttempts}): \`${failure.failed}\`\n` +
       `File đã thay đổi trong phạm vi kiểm tra:\n${formatFiles(failure.files)}\n\n` +
-      'Chỉ sửa trong các file trên. KHÔNG sửa file khác để verify pass: đó có thể là phần của người khác. ' +
+      'Chỉ sửa file mà chính bạn đã thay đổi cho yêu cầu hiện tại. File trong danh sách nhưng không phải bạn sửa ' +
+      '(vd user đang sửa song song) thì để nguyên và báo user. ' +
+      'KHÔNG sửa file khác để verify pass: đó có thể là phần của người khác. ' +
       'Nếu lỗi nằm ở file khác: do thay đổi của bạn gây ra thì sửa lại thay đổi đó; có sẵn từ trước thì để nguyên và báo user. ' +
       'Không tắt rule, không thêm eslint-disable/noqa để lách; nếu thật sự không sửa được, giải thích lý do cho user.\n\n' +
       `${tail(failure.output)}\n`,
@@ -211,8 +233,9 @@ function handleSkill(input, root) {
   const state = loadState(input.session_id);
   if (active === null || active === Boolean(state.active)) return;
   // Baseline mới khi bật: thay đổi có từ trước skill không tự kích hoạt verify.
-  const baseline = active ? fingerprint(root) : state.baseline;
-  saveState(input.session_id, { ...state, active, baseline, failCount: 0 });
+  // Resume giữ nguyên dirtyFiles: file Claude đã sửa trước đó vẫn thuộc việc đang làm.
+  const started = active ? { baseline: fingerprint(root), dirtyFiles: dirtySnapshot(root) } : {};
+  saveState(input.session_id, { ...state, ...started, active, failCount: 0 });
 }
 
 function handleStop(input, root, cfg) {
@@ -221,7 +244,7 @@ function handleStop(input, root, cfg) {
   const current = fingerprint(root);
   if (current === state.baseline || current === state.lastPass) return;
 
-  const changed = changedFiles(root);
+  const changed = changedSince(state.dirtyFiles || [], root);
   if (changed.length === 0) return;
 
   const { failure, outside } = runAll(cfg, root, changed);

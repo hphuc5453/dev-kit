@@ -36,7 +36,7 @@ Mục tiêu: tìm lỗi **thật** trong thay đổi, đủ chính xác để s�
 3. Breaking change với code/client khác.
 4. Rule của repo và ngưỡng độ phức tạp.
 5. Test.
-6. Code thừa, trùng lặp, dọn dẹp.
+6. Dễ đọc, code thừa, trùng lặp, dọn dẹp.
 
 Spec là tầm nhìn, không liệt kê mọi input. Hành vi spec không nói tới → chấm theo điều một người dùng hợp lý mong đợi.
 
@@ -54,7 +54,7 @@ Trước khi báo, mỗi lỗi phải qua:
   - Nơi cần sửa có thể khác dòng gây lỗi; ghi nơi cần sửa trong **Cách sửa**.
   - Không tìm được dòng `+`/`-` nào gây lỗi → không phải lỗi của diff, bỏ.
 - Đọc lại đúng đoạn code (số dòng hiện tại, không theo trí nhớ).
-- Viết được **kịch bản cụ thể**: input / trạng thái nào → kết quả sai gì / crash ở đâu.
+- Viết được **kịch bản cụ thể**: input / trạng thái nào → kết quả sai gì / crash ở đâu. Riêng mục "Dễ đọc" và "Code thừa" không gây sai hành vi thì thay kịch bản bằng: đoạn nào khó hiểu hoặc thừa, vì sao, và cách viết đơn giản hơn mà giữ nguyên hành vi. "Thử ngược" khi đó là: bỏ thay đổi này thì chỗ khó hiểu hoặc phần thừa có hết không.
 - Kiểm tra code ở chỗ khác chưa xử lý giùm (middleware, validate tầng trên, constraint DB, type đã chặn).
 - Rẻ thì chạy thử (test sẵn có, script nhỏ trong scratchpad, gọi hàm).
 

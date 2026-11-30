@@ -272,6 +272,7 @@ Skill tự rà plan so với spec (yêu cầu nào chưa có task, bước mơ h
 - Làm **tuần tự** từng task trong phiên hiện tại, không dừng hỏi giữa các task. Chỉ dừng khi gặp thao tác không đảo ngược được, liên quan bảo mật, tác động ra ngoài repo (push, publish), hoặc plan hỏng tới mức không đi tiếp được.
 - Mỗi bước có lệnh thì chạy và so output với `Expected`. Tick checkbox trong file plan và commit cuối mỗi task, nên phiên bị ngắt hoặc compact vẫn làm tiếp đúng chỗ.
 - Chế độ TDD: không có code khi chưa thấy test fail. Chế độ skip-test: chạy toàn bộ verify, gom các bước kiểm tra tay cần người làm để đưa bạn ở cuối.
+- Cả hai chế độ đều ưu tiên cách viết đơn giản nhất: chỉ tách hàm khi nó là một ý trọn vẹn, không thêm option, lớp trừu tượng hay xử lý phòng hờ không cần thiết. Cuối mỗi task, skill đọc lại diff, dọn code rồi mới verify lần cuối và commit.
 - Plan sai chỗ nào → skill tự quyết theo spec và ghi vào mục **Quyết định khi triển khai** ở cuối plan.
 - Xong hết → chạy lại verify, tự review toàn branch, sửa lỗi quan trọng, rồi báo: các quyết định đã đưa ra, kiểm tra tay bạn cần làm, lỗi nhỏ để lại.
 
@@ -316,8 +317,8 @@ Kết quả được thêm vào cuối file spec-check dưới mục `## Kết q
 
 - **Chỉ review phần thay đổi**: chỉ báo lỗi do diff gây ra hoặc làm tệ hơn, kể cả khi thay đổi làm hỏng nơi gọi nằm ngoài diff. Bug cũ không liên quan được bỏ qua hoàn toàn: không báo, không sửa, không ghi tech-debt.
 - Đọc CLAUDE.md, code-standards, plan / spec-check (nếu có). Code ngoài diff (hàm bao quanh, nơi gọi) chỉ được đọc khi cần để hiểu và kiểm chứng thay đổi, không để tìm bug cũ.
-- Soát theo checklist: logic và edge case, bảo mật, breaking change, dữ liệu/migration, hiệu năng, xử lý lỗi, test, rule của repo và ngưỡng độ phức tạp, code thừa.
-- **Mỗi lỗi được kiểm chứng** trước khi báo: phải có kịch bản cụ thể (input nào → sai gì). Chưa chứng minh được thì gắn nhãn `nghi ngờ`.
+- Soát theo checklist: logic và edge case, bảo mật, breaking change, dữ liệu/migration, hiệu năng, xử lý lỗi, test, rule của repo và ngưỡng độ phức tạp, dễ đọc, code thừa.
+- **Mỗi lỗi được kiểm chứng** trước khi báo: phải có kịch bản cụ thể (input nào → sai gì). Lỗi khó đọc hoặc code thừa thì phải chỉ ra cách viết đơn giản hơn mà giữ nguyên hành vi. Chưa chứng minh được thì gắn nhãn `nghi ngờ`.
 - Kết quả trong chat theo thứ tự: kết luận → bảng tóm tắt (🔴 quan trọng · 🟡 nhỏ) → chi tiết lỗi quan trọng (có bảng so sánh trước/sau thay đổi, nếu có hành vi cũ để so) → bảng lỗi nhỏ → những gì đã và chưa kiểm tra.
 - Mỗi lỗi trỏ tới **dòng gây lỗi**, luôn là dòng được thêm hoặc xoá trong diff. Nếu lỗi hiện ra ở chỗ khác (có thể là code cũ), chỗ đó được ghi riêng. Script `annotate-diff.cjs` đánh số các dòng này và tạo link tới tab **Files changed** khi review PR.
 - `--fix`: sửa lỗi quan trọng và nhỏ đã kiểm chứng, chạy verify, báo từng lỗi đã sửa / bỏ qua. Lỗi verify cũ không bị sửa, kể cả trong file thuộc diff; nếu lệnh còn fail vì lỗi cũ, skill chỉ báo một dòng. Không commit.
@@ -367,16 +368,17 @@ Bạn cũng có thể dán thẳng stack trace hoặc log và nói "sửa lỗi 
 |---|---|---|
 | 1. Tái hiện | Gom thông tin, đọc `docs/tech-debt.md` (có thể bug đã được ghi nhận), tái hiện bằng test, script hoặc log | Chỉ hỏi **một lần** nếu thiếu thông tin |
 | 2. Nguyên nhân gốc | Lần ngược theo call stack tới nơi giá trị sai xuất hiện lần đầu, instrument ranh giới giữa các tầng, mỗi lần thử một giả thuyết, `git bisect` nếu là regression; 3 lần thử thất bại → dừng bàn với bạn | Chỉ khi thử 3 lần không ra |
-| 3. Đề xuất | Trình bày ngắn: Nguyên nhân · Cách sửa · Ảnh hưởng · Test · Ngoài phạm vi | **Có**, trừ khi bạn đã nói "sửa luôn" |
+| 3. Đề xuất | Trình bày ngắn: Nguyên nhân · Cách sửa · **File sẽ sửa** · Ảnh hưởng · Test · Ngoài phạm vi | **Có**, trừ khi bạn đã nói "sửa luôn" (vẫn đưa danh sách file trước khi sửa) |
 | 4. Test hồi quy | Viết test tái hiện bug, test phải **fail** đúng lý do | — |
-| 5. Sửa | Sửa tối thiểu tại nguyên nhân gốc | — |
-| 6. Verify | Test hồi quy pass, toàn bộ verify sạch | — |
-| 7. Báo cáo | Nguyên nhân, thay đổi, test, việc bạn cần làm thêm; cập nhật `tech-debt.md` | — |
+| 5. Sửa | Sửa tối thiểu tại nguyên nhân gốc, chỉ trong các file đã liệt kê | Khi cần sửa thêm file, kể cả khi bạn đã nói "sửa luôn" |
+| 6. Verify | Test hồi quy pass, file đã sửa sạch; soát lại để chắc không có thay đổi ngoài phạm vi | — |
+| 7. Báo cáo | Nguyên nhân, thay đổi, test, việc bạn cần làm thêm, vấn đề ngoài phạm vi | Hỏi trước khi ghi vào `tech-debt.md` |
 
 ### Skill sẽ không làm
 - Đoán rồi sửa thử nhiều lần. Nếu không tái hiện được, skill đưa ra giả thuyết có xếp hạng kèm cách kiểm chứng.
 - Bọc `try/catch` nuốt lỗi hoặc thêm `if` đặc biệt để che triệu chứng.
-- Refactor kèm theo. Nợ kỹ thuật phát hiện được sẽ ghi vào `docs/tech-debt.md`.
+- Sửa file ngoài danh sách, refactor kèm theo, hoặc sửa chỗ khác có cùng nguyên nhân khi bạn chưa duyệt. Những chỗ này chỉ được báo lại.
+- Hoàn nguyên, format hay dọn các thay đổi bạn đang làm dở; chạy lệnh tự sửa cả repo (ví dụ `eslint . --fix`).
 - Trộn việc dọn dữ liệu hỏng vào code runtime. Nếu cần, skill đề xuất script cleanup riêng, chạy tay và idempotent.
 
 ---
@@ -443,11 +445,12 @@ Thiếu một điều kiện thì hook không làm gì, nên cài dev-kit không
 ```
 Hook chuyển từ tắt sang bật, hoặc resume phiên
   └─► ghi "dấu vân tay" working tree = git diff HEAD + danh sách file untracked
+      (lúc bật còn ghi nội dung các file đang sửa dở; resume giữ nguyên bản ghi này)
 
 Mỗi lần Claude định kết thúc lượt
   ├─ hook đang tắt → bỏ qua
   ├─ working tree giống lúc ghi dấu vân tay, hoặc giống lần pass gần nhất → bỏ qua (không tốn thời gian)
-  ├─ không có file nào chưa commit → bỏ qua
+  ├─ không có file nào trong phạm vi (xem bên dưới) → bỏ qua
   └─ khác → chạy lần lượt từng lệnh trong verify.json, dừng ở lỗi đầu tiên thuộc file đã thay đổi
         ├─ tất cả pass → ghi nhận trạng thái này, cho dừng
         ├─ chỉ có lỗi ngoài file đã thay đổi → cho dừng, hiện cảnh báo cho bạn (một lần cho mỗi trạng thái)
@@ -456,7 +459,7 @@ Mỗi lần Claude định kết thúc lượt
 ```
 
 ### Phạm vi: chỉ file đã thay đổi
-"File đã thay đổi" là file khác với `HEAD` (đã `git add` hay chưa đều tính) và file mới chưa track, trừ file bị `.gitignore`. File đã commit không được tính, nên commit hay code pull về của người khác không bị kiểm tra. Ngoại lệ: khi đang merge dở, file từ nhánh kia cũng khác `HEAD` nên vẫn bị tính.
+"File đã thay đổi" là file khác với `HEAD` (đã `git add` hay chưa đều tính) và file mới chưa track, trừ file bị `.gitignore`. **File bạn sửa dở từ trước khi hook bật và không đổi thêm cũng không được tính**; nếu file đó bị sửa tiếp thì cả file được tính. Hook không phân biệt được bạn hay Claude sửa file sau khi bật, nên Claude được dặn không động vào file mình không sửa. File đã commit không được tính, nên commit hay code pull về của người khác không bị kiểm tra. Ngoại lệ: khi đang merge dở, file từ nhánh kia cũng khác `HEAD` nên vẫn bị tính.
 
 | Loại lệnh | Cách chạy | Khi nào chặn |
 |---|---|---|
