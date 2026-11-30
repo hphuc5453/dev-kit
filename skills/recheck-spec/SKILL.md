@@ -34,7 +34,7 @@ Với **từng** yêu cầu / checklist / AC:
 - Gợi ý sửa cho ⚠️/❌: file cần sửa/tạo, hàm/component có sẵn nên dùng lại.
 
 Thêm:
-- **Verify**: chạy lệnh verify của repo (`.claude/verify.json` hoặc CLAUDE.md) ở chế độ read-only (không `--fix`, không ghi file). Lỗi trong phạm vi task → mục Blocker; lỗi có sẵn ngoài phạm vi → ghi "có sẵn từ trước". Chỉ ghi kết quả sau khi đã chạy lệnh và đọc output.
+- **Verify**: chạy lệnh verify của repo (`.claude/verify.json`, `{files}` = file branch đã đổi; hoặc CLAUDE.md) ở chế độ read-only (không `--fix`, không ghi file). Lỗi trong phạm vi task → mục Blocker; lỗi có sẵn ngoài phạm vi → ghi "có sẵn từ trước". Chỉ ghi kết quả sau khi đã chạy lệnh và đọc output.
 - **Làm thừa**: thay đổi trong diff không thuộc yêu cầu nào → liệt kê (có thể là scope creep, hoặc yêu cầu bị thiếu trong spec-check).
 
 ## 4. Ghi file

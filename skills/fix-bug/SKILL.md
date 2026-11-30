@@ -55,7 +55,7 @@ Nếu có nhiều cách → nêu cách khuyến nghị + 1 phương án thay th�
 - Không log secret/PII khi thêm log debug; gỡ log debug tạm trước khi xong.
 
 ## 6. Verify
-- Test hồi quy giờ **pass**; chạy toàn bộ verify của repo (`.claude/verify.json` / CLAUDE.md) — phải sạch. Hook verify-gate cũng sẽ chặn nếu chưa sạch.
+- Test hồi quy giờ **pass**; chạy toàn bộ verify của repo (`.claude/verify.json`, `{files}` = file đã đổi / CLAUDE.md) — file đã đổi phải sạch và không gây lỗi mới ở nơi khác. Lỗi có sẵn ở file khác → không sửa, chỉ báo. Hook verify-gate cũng chặn nếu file đã đổi còn lỗi.
 - Chỗ khác cùng nguyên nhân (bước 2) đã sửa hoặc đã ghi tech-debt.
 
 ## 7. Báo cáo

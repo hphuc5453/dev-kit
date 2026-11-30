@@ -91,7 +91,7 @@ Dừng ở đây. Không tự sửa code.
 - **Áp dụng phương án** (thay đổi nhỏ, giữ nguyên hành vi):
   - Có test bao hành vi hiện tại chưa? Chưa có và đoạn code có logic → viết test chốt hành vi trước, chạy phải pass.
   - Sửa tối thiểu theo phương án đã chọn; không dọn kèm chỗ khác.
-  - Chạy verify của repo (`.claude/verify.json` / CLAUDE.md) — phải sạch. Hook verify-gate cũng sẽ chặn nếu chưa sạch.
+  - Chạy verify của repo (`.claude/verify.json`, `{files}` = file đã đổi / CLAUDE.md) — file đã đổi phải sạch và không gây lỗi mới ở nơi khác. Lỗi có sẵn ở file khác → không sửa, chỉ báo. Hook verify-gate cũng chặn nếu file đã đổi còn lỗi.
   - Báo: đã đổi gì (link file), test, kết quả verify.
 - **Thay đổi lớn** (nhiều file, đổi kiến trúc, đổi hành vi) → không làm trong skill này; gợi ý `dev-kit:brainstorm` để chốt cách làm, hoặc ghi vào `docs/tech-debt.md` nếu chưa làm ngay.
 - **Là bug** → chuyển `dev-kit:fix-bug` với nguyên nhân đã tìm được ở bước 3–4.

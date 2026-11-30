@@ -71,7 +71,7 @@ Output trong chat, xếp quan trọng → có sẵn từ trước → nhỏ:
 - Lỗi đổi hành vi → có test tái hiện fail trước rồi pass, nếu repo có test cho vùng đó; không thì nêu bước kiểm tra tay.
 - Mỗi sửa đổi tối thiểu, đúng phạm vi lỗi; không refactor kèm.
 - **có sẵn từ trước** → không sửa, ghi vào `docs/tech-debt.md` (tạo nếu chưa có).
-- Chạy toàn bộ lệnh verify, đọc output. Fail → sửa tiếp tới khi sạch hoặc báo rõ lệnh nào còn fail.
+- Chạy toàn bộ lệnh verify (`{files}` trong verify.json = file thuộc diff), đọc output. Lỗi ở file thuộc diff hoặc do diff gây ra → sửa tiếp tới khi sạch hoặc báo rõ lệnh nào còn fail. Lỗi có sẵn ở file khác → không sửa, chỉ báo.
 - Báo lại từng lỗi: `đã sửa` (file:line) · `bỏ qua` (lý do) · `không cần sửa` (vì sao kiểm chứng lại thấy không phải lỗi).
 - Không commit; gợi ý `dev-kit:commit` hoặc `dev-kit:create-pr`.
 
