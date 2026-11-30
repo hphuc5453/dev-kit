@@ -19,7 +19,7 @@ Hướng dẫn chi tiết (cách gọi từng skill, cấu hình verify-gate, v�
 | Commit + push + mở PR (`--vi`, `--draft`, `--base`) | `/dev-kit:create-pr` |
 | Sửa bug theo nguyên nhân gốc | `/dev-kit:fix-bug` |
 | Giải thích vì sao code viết vậy + đề xuất hướng tốt hơn | `/dev-kit:explain-code` |
-| Ép file đã thay đổi phải sạch typecheck/lint/test trước khi Claude báo xong | hook `verify-gate` (Stop) |
+| Ép file đã thay đổi phải sạch typecheck/lint/test trước khi Claude báo xong | hook `verify-gate` (chỉ khi dùng `execute-plan`, `fix-bug`) |
 
 Plugin đi kèm khuyến nghị: `security-guidance` (claude-plugins-official), cảnh báo bảo mật chạy ngầm.
 
@@ -37,7 +37,7 @@ Task có spec ──► /dev-kit:check-spec ──► chốt câu hỏi mở
               (bug: /dev-kit:fix-bug · chưa hiểu code: /dev-kit:explain-code)
                          │
                          ▼
-              verify-gate tự chạy khi Claude định dừng: fail → phải sửa tiếp
+              verify-gate (chỉ với execute-plan, fix-bug) chạy khi Claude định dừng: fail → phải sửa tiếp
                          │
                          ▼
               /dev-kit:recheck-spec ──► /dev-kit:code-review ──► /dev-kit:create-pr
@@ -74,7 +74,8 @@ Cập nhật sau khi sửa dev-kit: `/plugin marketplace update dev-kit` rồi k
     "timeoutSec": 600
   }
   ```
-- Lúc mở phiên ghi baseline working tree. Khi Claude định dừng: nếu code **không đổi** so với baseline hoặc so với lần pass gần nhất → bỏ qua; ngược lại chạy lần lượt các lệnh.
+- **Chỉ chạy khi dùng `/dev-kit:execute-plan` hoặc `/dev-kit:fix-bug`** (bạn gõ hoặc Claude tự gọi). Chuyển sang skill khác, `/clear` hoặc mở phiên mới thì tắt; riêng `commit` và `code-review` do Claude tự gọi giữa chừng thì không tắt.
+- Lúc gọi skill ghi baseline working tree. Khi Claude định dừng: nếu code **không đổi** so với baseline hoặc so với lần pass gần nhất → bỏ qua; ngược lại chạy lần lượt các lệnh.
 - **Chỉ chặn vì file đã thay đổi** (chưa commit, gồm file mới): `{files}` được thay bằng danh sách file đó; lệnh không có `{files}` vẫn chạy cả repo nhưng chỉ chặn khi output báo lỗi ở file đã đổi. Lỗi ở file khác chỉ báo cho bạn, và Claude được dặn không sửa file khác. Chi tiết: [USAGE §12](docs/USAGE.md#12-hook-verify-gate).
 - Fail quá `maxAttempts` lần liên tiếp → cho dừng và báo user (tránh lặp vô hạn).
 - Tắt tạm: env `DEV_KIT_VERIFY=off`.
