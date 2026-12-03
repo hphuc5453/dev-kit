@@ -5,7 +5,7 @@
 
 const PLUGIN_PREFIX = /^dev-kit:/;
 const GATED_SKILLS = new Set(['execute-plan', 'fix-bug']);
-// execute-plan tự gọi các skill này giữa chừng (commit từng task, review cuối) → không được tắt gate.
+// Claude có thể tự gọi các skill này giữa chừng (review cuối của execute-plan, commit khi user yêu cầu) → không tắt gate.
 const HELPER_SKILLS = new Set(['commit', 'code-review']);
 
 function typedSkill(input) {

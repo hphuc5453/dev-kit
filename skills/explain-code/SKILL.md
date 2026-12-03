@@ -11,7 +11,7 @@ Skill song song với `dev-kit:fix-bug`: fix-bug cho code **chạy sai**, skill 
 Nguyên tắc:
 - **Bằng chứng trước, giải thích sau.** Không bịa lý do cho hợp lý. Code do AI viết rất hay có phần không có lý do nào cả; khi đó nói thẳng "không tìm thấy lý do", đừng biện hộ.
 - **Không bênh code chỉ vì nó đã có.** Đánh giá như người review độc lập, kể cả khi chính Claude viết đoạn đó trong phiên này.
-- **Không sửa code** cho tới khi user chọn một phương án.
+- **Không sửa code** cho tới khi user chọn một phương án. Sửa xong cũng **không tự commit**; chỉ commit khi user yêu cầu rõ.
 - Đối chiếu với CLAUDE.md / `docs/code-standards.md` / ngưỡng độ phức tạp của repo.
 
 ## 1. Xác định đoạn code và câu hỏi

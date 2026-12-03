@@ -12,6 +12,7 @@ Nguyên tắc:
 - **Sửa tối thiểu**: chỉ thay đổi cần cho bug này. Refactor, dọn dẹp, bug khác phát hiện được → chỉ báo user, không làm kèm.
 - **Khoá phạm vi file**: chỉ sửa, tạo, xoá file trong danh sách `File sẽ sửa` (mục 3). Cần thêm file → **dừng**, nói file nào, vì sao bug này cần, và chờ user duyệt. "Sửa luôn" chỉ bỏ bước chờ duyệt ban đầu: vẫn phải đưa danh sách trước khi sửa, chỉ gồm file bắt buộc cho bug được báo; thêm file sau đó vẫn phải hỏi.
 - **Không đụng thay đổi có sẵn của user**: chạy `git status --short` trước khi sửa bất cứ gì (kể cả log tạm) để biết file nào đang sửa dở. Không hoàn nguyên, format hay dọn các thay đổi đó. Bỏ thay đổi thử thì chỉ gỡ đúng dòng mình thêm; không dùng `git checkout`, `git restore`, `git stash` hay `git reset` trên working tree của user.
+- **Không tự commit**: để thay đổi trong working tree cho user review; chỉ commit khi user yêu cầu rõ.
 - Tuân theo CLAUDE.md / code-standards của repo; code sửa vẫn phải qua ngưỡng độ phức tạp.
 
 ## 1. Hiểu & tái hiện
