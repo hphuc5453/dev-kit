@@ -63,10 +63,6 @@ Expected: FAIL với "applyCoupon is not defined"
 
 Run: `npm test -- tests/coupon.test.ts`
 Expected: PASS
-
-- [ ] **Bước 5: Commit**
-
-`git commit -m "feat(coupon): apply percentage coupons"`
 ````
 
 ## Mẫu task — chế độ skip-test
@@ -94,10 +90,6 @@ Expected: tất cả exit 0
 1. `npm run dev`, mở `/checkout` với giỏ 250.000đ.
 2. Nhập `SALE10`, bấm "Áp dụng" → tổng hiện `225.000đ`, dòng "Giảm 10%".
 3. Nhập `ABC` → hiện "Mã không hợp lệ", tổng không đổi.
-
-- [ ] **Bước 4: Commit**
-
-`git commit -m "feat(checkout): add coupon input"`
 ````
 
 ## Mục "Quyết định" (do execute-plan thêm vào cuối plan khi chạy)

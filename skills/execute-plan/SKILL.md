@@ -1,12 +1,14 @@
 ---
 name: execute-plan
-description: Triển khai một plan (docs/plans/*.md) tuần tự trong phiên hiện tại — làm từng task theo đúng thứ tự bước, TDD hoặc skip-test theo dòng "Chế độ test" của plan, chạy và đọc output mọi lệnh verify, tick checkbox trong file plan, commit cuối mỗi task, ghi lại quyết định khi plan sai, tự review toàn branch ở cuối. Dùng khi user nói "chạy plan", "làm theo plan", "execute plan", "triển khai plan", hoặc sau khi dev-kit:write-plan được duyệt.
+description: Triển khai một plan (docs/plans/*.md) tuần tự trong phiên hiện tại — làm từng task theo đúng thứ tự bước, TDD hoặc skip-test theo dòng "Chế độ test" của plan, chạy và đọc output mọi lệnh verify, tick checkbox trong file plan, không tự commit (để user tự commit khi xong), ghi lại quyết định khi plan sai, tự review toàn branch ở cuối. Dùng khi user nói "chạy plan", "làm theo plan", "execute plan", "triển khai plan", hoặc sau khi dev-kit:write-plan được duyệt.
 argument-hint: "<đường dẫn plan>"
 ---
 
 # dev-kit:execute-plan
 
 Tự làm plan, từng task một, trong phiên này. Plan đã làm phần suy nghĩ: làm đúng theo plan, chứng minh mỗi bước bằng lệnh đã chạy và output đã đọc, và để lại dấu vết sống sót qua việc chính mình quên (compact context).
+
+**Không tự commit.** Không chạy `git commit`, không gọi `dev-kit:commit` hay `dev-kit:create-pr`, kể cả khi plan có bước commit. Mọi thay đổi để lại trong working tree cho user tự review và commit. Chỉ commit khi user yêu cầu rõ trong phiên này.
 
 **Làm liên tục:** không dừng hỏi "làm tiếp không?" giữa các task. Giữa các tool call chỉ ghi tối đa một dòng ngắn.
 
@@ -23,7 +25,8 @@ Tự làm plan, từng task một, trong phiên này. Plan đã làm phần suy 
 - Đọc dòng `**Chế độ test:**` → `TDD` hoặc `skip-test`. Không có dòng đó → coi là TDD.
 - Đọc CLAUDE.md, `docs/code-standards.md`, `.claude/verify.json`.
 - **Branch:** đang ở main/master → tạo branch mới theo quy ước của repo (mặc định `feat/<slug>`) trước khi sửa code; user đã nói rõ được làm trên main thì thôi. Working tree có thay đổi không thuộc plan → hỏi user trước khi bắt đầu.
-- **Tiến độ:** nguồn đúng là checkbox trong file plan + `git log`. Có bước đã tick `- [x]` hoặc có commit của task → task đó đã xong, **không làm lại**; tiếp từ bước chưa tick đầu tiên. Sau khi bị compact, tin hai nguồn này hơn trí nhớ.
+- **Tiến độ:** nguồn đúng là checkbox trong file plan (không có commit để đối chiếu). Bước đã tick `- [x]` → đã xong, **không làm lại**; tiếp từ bước chưa tick đầu tiên. Sau khi bị compact, tin checkbox và `git status` / `git diff` hơn trí nhớ.
+- **File của từng task:** ghi nhớ trong todo của task danh sách file task đã tạo/sửa (từ mục **Files** của plan + file thực tế đã đổi). Không có commit tách task, nên dọn code và verify của task dựa vào danh sách này.
 - **Soát xung đột một lần** trước Task 1: mỗi task dùng thứ task trước cung cấp (khối Interfaces) → tên, chữ ký, kiểu có khớp không. Không khớp → quyết theo spec, ghi vào mục Quyết định, rồi bắt đầu.
 - Tạo todo cho mỗi task.
 
@@ -34,8 +37,8 @@ Tự làm plan, từng task một, trong phiên này. Plan đã làm phần suy 
    - **Code sai** → tìm nguyên nhân gốc theo bước 2 của `dev-kit:fix-bug` (lần ngược, mỗi lần một giả thuyết). Không vá triệu chứng cho khớp output.
    - **Plan sai** (bước mâu thuẫn spec, interface không khớp, lệnh không thể chạy) → thay đổi nhỏ nhất thoả spec, ghi vào mục Quyết định, làm tiếp.
 3. Output dài (test suite, build) → ghi ra file trong scratchpad, đọc phần cuối; không đổ cả vào context.
-4. **Dọn code** trước lần verify cuối và commit cuối của task: đọc lại toàn bộ diff của task (kể cả phần đã commit), đối chiếu mục "Viết code đơn giản". Sửa tên chưa rõ, bỏ trùng lặp, gộp hàm bị tách vụn, bỏ phần thừa. Không đổi hành vi, không dọn code ngoài phạm vi task, giữ nguyên tên và chữ ký trong Interfaces. Có sửa → chạy lại verify của task, kể cả bước kiểm tra tay bị ảnh hưởng.
-5. Commit theo bước commit của plan. Một task nhiều commit cũng được. Ghi tick checkbox vào file plan trong cùng lượt với commit, không để dồn.
+4. **Dọn code** trước lần verify cuối của task: đọc lại diff các file của task (`git diff HEAD -- <file>`, file mới thì đọc cả file; phần do task trước sửa trong cùng file không thuộc task này), đối chiếu mục "Viết code đơn giản". Sửa tên chưa rõ, bỏ trùng lặp, gộp hàm bị tách vụn, bỏ phần thừa. Không đổi hành vi, không dọn code ngoài phạm vi task, giữ nguyên tên và chữ ký trong Interfaces. Có sửa → chạy lại verify của task, kể cả bước kiểm tra tay bị ảnh hưởng.
+5. **Bước commit trong plan** (plan cũ hoặc do người viết thêm): không chạy. Tick và ghi thêm `(bỏ qua: execute-plan không tự commit)` để lần sau không dừng ở bước đó. Tick checkbox ngay khi bước xong, không để dồn.
 
 ### Viết code đơn giản (cả hai chế độ)
 - Chọn cách đơn giản nhất đáp ứng đúng spec và chuẩn code của repo.
@@ -60,7 +63,7 @@ Trước khi coi task là xong, mọi điều sau phải đúng, có bằng ch�
 - Đã đọc lại diff của task và dọn code (mục 2, bước 4).
 - Lần chạy verify cuối của task, sau khi dọn code, pass (TDD: test của task + test liên quan; skip-test: toàn bộ verify).
 - Mọi lệch khỏi plan đã có dòng trong mục Quyết định.
-- Mọi checkbox của task đã tick, commit đã tạo.
+- Mọi checkbox của task đã tick. Không có commit nào được tạo.
 
 **Không nói "xong", "pass", "chạy được" khi chưa chạy lệnh chứng minh trong lượt đó.** Tránh "chắc là", "có vẻ", "nên sẽ pass". Thiếu một điều → task chưa xong: làm nốt.
 
@@ -77,16 +80,16 @@ Task sau đụng cùng interface → đọc lại mục này, không dựa vào 
 ## 5. Review cuối
 Xong task cuối:
 1. Chạy toàn bộ verify của repo một lần nữa, đọc output.
-2. Tự review toàn branch (`git diff <main>...HEAD`) theo `dev-kit:code-review` (checklist trong `references/checklist.md` của skill đó), kèm "Điểm cần soát kỹ" của plan: kiểm tra từng dòng có thật sự được xử lý.
+2. Tự review toàn bộ thay đổi (`git diff $(git merge-base <main> HEAD)` cộng file untracked mới tạo) theo `dev-kit:code-review` (checklist trong `references/checklist.md` của skill đó), kèm "Điểm cần soát kỹ" của plan: kiểm tra từng dòng có thật sự được xử lý.
 3. Lỗi `quan trọng` → sửa trong **một** lượt: mỗi lỗi có test tái hiện fail trước rồi pass (TDD) hoặc bước kiểm tra lại cụ thể (skip-test), rồi chạy lại toàn bộ verify. Lỗi `nhỏ` → không sửa, liệt kê cho user. Chỉ review phần thay đổi, không tìm, báo hay sửa bug cũ.
 4. Ghi rõ với user đây là **tự review của chính người viết code**, yếu hơn một lượt review độc lập; đề xuất chạy `dev-kit:code-review` trong phiên mới nếu thay đổi lớn hoặc rủi ro.
 
 ## 6. Báo cáo
-- Task đã xong (commit đầu..cuối), kết quả verify cuối (lệnh + kết quả).
+- Task đã xong, file đã tạo/sửa (chưa commit), kết quả verify cuối (lệnh + kết quả).
 - **Quyết định đã đưa ra**: chép đủ mục Quyết định, theo thứ tự, mỗi dòng kèm cái giá nếu sai.
 - **Kiểm tra tay cần user làm** (skip-test hoặc task không test tự động được).
 - **Lỗi nhỏ để lại** (nếu có).
-- Bước tiếp: có spec-check → `dev-kit:recheck-spec`; không có → `dev-kit:code-review`; rồi `dev-kit:create-pr`.
+- Bước tiếp: có spec-check → `dev-kit:recheck-spec`; không có → `dev-kit:code-review`; user review xong thì tự commit hoặc dùng `dev-kit:commit` / `dev-kit:create-pr`.
 
 ## Ngụy biện thường gặp
 | Ý nghĩ | Thực tế |
@@ -95,7 +98,8 @@ Xong task cuối:
 | "Code trong plan đúng rồi, khỏi xem test fail" | Test chưa thấy fail thì chưa chứng minh gì. Chạy đi. |
 | "Chạy hết test ở cuối cho nhanh" | Chạy theo từng bước mới biết bước nào làm hỏng. |
 | "Plan sai chỗ này, cứ làm đúng là được" | Làm đúng, và ghi vào mục Quyết định. |
-| "Vài task nữa mới tick checkbox" | Compact không chờ lúc thuận tiện. Tick cùng lượt commit. |
+| "Vài task nữa mới tick checkbox" | Compact không chờ lúc thuận tiện. Checkbox là dấu vết duy nhất. Tick ngay khi bước xong. |
+| "Commit cuối task cho an toàn" | User chưa review. Để thay đổi trong working tree; chỉ commit khi user yêu cầu. |
 | "Hỏi user xem có làm tiếp không" | Chỉ 4 trường hợp ở đầu mới dừng. |
 | "Thay đổi nhỏ, chắc pass" | "Chắc" không phải bằng chứng. Chạy lệnh. |
 | "Sửa luôn mấy lỗi nhỏ cho gọn" | Mỗi lỗi nhỏ là thêm việc user không yêu cầu. Liệt kê, user quyết. |

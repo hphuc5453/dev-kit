@@ -1,12 +1,12 @@
 ---
 name: write-plan
-description: Viết implementation plan từ design doc hoặc file spec-check — chia task nhỏ, mỗi task có file cần sửa, các bước dạng checkbox, lệnh verify và kết quả mong đợi, commit cuối task; mặc định TDD (test fail trước), thêm --skip-test khi task không cần hoặc không muốn viết file test (verify bằng lint/typecheck/test đang có + bước kiểm tra tay). Lưu vào docs/plans/. Không code. Dùng khi user nói "viết plan", "lập kế hoạch", "chia task", sau khi design doc được duyệt, hoặc spec-check đã chốt cho task lớn. Bước tiếp là dev-kit:execute-plan.
+description: Viết implementation plan từ design doc hoặc file spec-check — chia task nhỏ, mỗi task có file cần sửa, các bước dạng checkbox, lệnh verify và kết quả mong đợi, không có bước commit; mặc định TDD (test fail trước), thêm --skip-test khi task không cần hoặc không muốn viết file test (verify bằng lint/typecheck/test đang có + bước kiểm tra tay). Lưu vào docs/plans/. Không code. Dùng khi user nói "viết plan", "lập kế hoạch", "chia task", sau khi design doc được duyệt, hoặc spec-check đã chốt cho task lớn. Bước tiếp là dev-kit:execute-plan.
 argument-hint: "<design doc / file spec-check / yêu cầu> [--skip-test]"
 ---
 
 # dev-kit:write-plan
 
-Viết plan cho một dev chưa từng thấy codebase và spec này. Họ viết code tốt bằng ngôn ngữ của project khi biết đúng interface và đúng test, và sẽ tự chọn hợp lý ở chỗ plan để ngỏ. Điều họ **không thể biết** là những gì đã được quyết: file nào, tên và chữ ký hàm nào, giá trị nào từ spec, test nào chứng minh mỗi task. Ghi đúng những điều đó. Nguyên tắc: DRY, YAGNI, commit thường xuyên; TDD trừ khi `--skip-test`.
+Viết plan cho một dev chưa từng thấy codebase và spec này. Họ viết code tốt bằng ngôn ngữ của project khi biết đúng interface và đúng test, và sẽ tự chọn hợp lý ở chỗ plan để ngỏ. Điều họ **không thể biết** là những gì đã được quyết: file nào, tên và chữ ký hàm nào, giá trị nào từ spec, test nào chứng minh mỗi task. Ghi đúng những điều đó. Nguyên tắc: DRY, YAGNI; TDD trừ khi `--skip-test`. **Không thêm bước commit** vào task: `dev-kit:execute-plan` không tự commit, user tự commit sau khi review.
 
 Output: `docs/plans/YYYY-MM-DD-<slug>.md` (repo có quy ước khác → theo repo). Không code trong skill này.
 
@@ -35,7 +35,7 @@ Liệt kê file sẽ tạo/sửa và trách nhiệm của từng file. Quyết �
 
 ## 5. Cỡ task và cỡ bước
 - **Task** = đơn vị nhỏ nhất có vòng kiểm tra riêng và có thể được duyệt/từ chối độc lập với task bên cạnh. Gộp bước setup, config, scaffold, docs vào task cần chúng. Mỗi task kết thúc bằng một kết quả kiểm tra được.
-- **Bước** = một hành động có kết quả kiểm tra được (2–5 phút): viết test fail · chạy thấy fail · code tối thiểu · chạy thấy pass · commit.
+- **Bước** = một hành động có kết quả kiểm tra được (2–5 phút): viết test fail · chạy thấy fail · code tối thiểu · chạy thấy pass.
 
 ## 6. Một bước chứa gì
 Bước xong khi người làm chỉ viết ra được **một** thứ hợp lý từ nó. Rõ ràng, không cần đầy đủ:
