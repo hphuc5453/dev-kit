@@ -15,7 +15,7 @@ Tài liệu cho dev dùng dev-kit trong project hằng ngày. Tổng quan và l�
 | Chưa có spec, chỉ có ý tưởng hoặc mô tả còn mơ hồ | `/dev-kit:brainstorm <ý tưởng>` | Hỏi đáp → phương án → design doc |
 | Design doc đã duyệt | `/dev-kit:write-plan <design doc>` | Plan, mặc định TDD |
 | Task không cần / không muốn viết file test | `/dev-kit:write-plan <design doc> --skip-test` | Plan verify bằng lint/typecheck/test có sẵn + bước kiểm tra tay |
-| Đã có plan | `/dev-kit:execute-plan <plan>` | Claude làm tuần tự từng task, commit từng task, tự review ở cuối |
+| Đã có plan | `/dev-kit:execute-plan <plan>` | Claude làm tuần tự từng task, tự review ở cuối, không commit (bạn tự commit sau khi review) |
 | Gặp bug | `/dev-kit:fix-bug <mô tả / log>` | Nguyên nhân gốc → duyệt → test hồi quy → sửa |
 | Không hiểu vì sao code viết vậy, nghi có cách tốt hơn | `/dev-kit:explain-code <file:line / hàm>` | Lý do có bằng chứng → đánh giá → đề xuất, chờ bạn chọn |
 | Code xong, có spec | `/dev-kit:recheck-spec <spec-check>` | Chấm từng yêu cầu ✅/⚠️/❌/❓ |
@@ -248,14 +248,14 @@ Bước tiếp: `/dev-kit:write-plan <design doc>`.
 Plan lưu ở `docs/plans/YYYY-MM-DD-<slug>.md`, gồm:
 - Header: Goal, Architecture, Tech Stack, link Spec / Spec-check, **Chế độ test**.
 - **Ràng buộc chung** chép nguyên văn từ spec, và **Điểm cần soát kỹ** (input / tình huống lỗi dễ gây hại mà spec chưa nói tới).
-- Các task, mỗi task có file cần tạo/sửa, interface dùng và cung cấp, các bước checkbox nhỏ (2–5 phút), lệnh chạy kèm kết quả mong đợi, và bước commit.
+- Các task, mỗi task có file cần tạo/sửa, interface dùng và cung cấp, các bước checkbox nhỏ (2–5 phút), lệnh chạy kèm kết quả mong đợi. Plan không có bước commit.
 
 ### Hai chế độ test
 
 | | Mặc định (TDD) | `--skip-test` |
 |---|---|---|
 | Khi nào | Logic nghiệp vụ, API, hàm có input/output rõ | Task UI thuần, config, script một lần, hoặc bạn không muốn viết file test |
-| Mỗi task | Viết test → chạy thấy fail → code → chạy thấy pass → commit | Code → chạy lệnh trong `.claude/verify.json` (lint, typecheck, test đang có) → **kiểm tra tay** → commit |
+| Mỗi task | Viết test → chạy thấy fail → code → chạy thấy pass | Code → chạy lệnh trong `.claude/verify.json` (lint, typecheck, test đang có) → **kiểm tra tay** |
 | Kiểm tra tay | Chỉ cho task không test tự động được | Mỗi task có bước cụ thể: thao tác gì, mong đợi thấy gì |
 
 Skill tự rà plan so với spec (yêu cầu nào chưa có task, bước mơ hồ, tên hàm lệch giữa các task) trước khi đưa bạn duyệt. Bước tiếp: `/dev-kit:execute-plan <plan>`.
@@ -270,9 +270,10 @@ Skill tự rà plan so với spec (yêu cầu nào chưa có task, bước mơ h
 
 - Đang ở main/master → skill tạo branch mới trước khi sửa code.
 - Làm **tuần tự** từng task trong phiên hiện tại, không dừng hỏi giữa các task. Chỉ dừng khi gặp thao tác không đảo ngược được, liên quan bảo mật, tác động ra ngoài repo (push, publish), hoặc plan hỏng tới mức không đi tiếp được.
-- Mỗi bước có lệnh thì chạy và so output với `Expected`. Tick checkbox trong file plan và commit cuối mỗi task, nên phiên bị ngắt hoặc compact vẫn làm tiếp đúng chỗ.
+- Mỗi bước có lệnh thì chạy và so output với `Expected`. Tick checkbox trong file plan ngay khi xong mỗi bước, nên phiên bị ngắt hoặc compact vẫn làm tiếp đúng chỗ.
+- **Không tự commit**: mọi thay đổi để lại trong working tree cho bạn review. Plan cũ có bước commit thì skill bỏ qua bước đó. Muốn commit thì dùng `/dev-kit:commit` hoặc `/dev-kit:create-pr`.
 - Chế độ TDD: không có code khi chưa thấy test fail. Chế độ skip-test: chạy toàn bộ verify, gom các bước kiểm tra tay cần người làm để đưa bạn ở cuối.
-- Cả hai chế độ đều ưu tiên cách viết đơn giản nhất: chỉ tách hàm khi nó là một ý trọn vẹn, không thêm option, lớp trừu tượng hay xử lý phòng hờ không cần thiết. Cuối mỗi task, skill đọc lại diff, dọn code rồi mới verify lần cuối và commit.
+- Cả hai chế độ đều ưu tiên cách viết đơn giản nhất: chỉ tách hàm khi nó là một ý trọn vẹn, không thêm option, lớp trừu tượng hay xử lý phòng hờ không cần thiết. Cuối mỗi task, skill đọc lại diff các file của task, dọn code rồi mới verify lần cuối.
 - Plan sai chỗ nào → skill tự quyết theo spec và ghi vào mục **Quyết định khi triển khai** ở cuối plan.
 - Xong hết → chạy lại verify, tự review toàn branch, sửa lỗi quan trọng, rồi báo: các quyết định đã đưa ra, kiểm tra tay bạn cần làm, lỗi nhỏ để lại.
 
@@ -430,7 +431,7 @@ Hook chỉ chạy khi **đủ cả bốn** điều kiện:
 |---|---|
 | Gọi `execute-plan` hoặc `fix-bug` (bạn gõ hoặc Claude tự gọi) | Bật |
 | Nhắn tiếp bình thường, không gọi skill (vd duyệt cách sửa của `fix-bug`) | Giữ nguyên |
-| Claude tự gọi `commit` hoặc `code-review` (các bước trong `execute-plan`) | Giữ nguyên |
+| Claude tự gọi `commit` (khi bạn yêu cầu) hoặc `code-review` (vd review cuối của `execute-plan`) | Giữ nguyên |
 | Gọi bất kỳ skill nào khác, hoặc bạn tự gõ `/dev-kit:commit`, `/dev-kit:code-review` | Tắt |
 | Mở phiên mới hoặc `/clear` | Tắt |
 | Resume phiên cũ | Giữ nguyên |
@@ -558,7 +559,7 @@ Task: *"Thêm áp mã giảm giá ở checkout"*, spec ở `docs/specs/checkout.
    → docs/plans/2026-11-27-ap-ma-giam-gia.md: 5 task, Chế độ test: TDD
 
 4. /dev-kit:execute-plan docs/plans/2026-11-27-ap-ma-giam-gia.md
-   → tạo branch feat/ap-ma-giam-gia, từng task: test fail → code → pass → commit
+   → tạo branch feat/ap-ma-giam-gia, từng task: test fail → code → pass (không commit)
 
 5. Claude định báo xong → verify-gate chạy
    → lint fail: hàm applyCoupon 72 dòng > 50 → Claude tự tách hàm → chạy lại, pass
