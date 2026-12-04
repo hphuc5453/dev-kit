@@ -17,7 +17,7 @@ Hướng dẫn chi tiết (cách gọi từng skill, cấu hình verify-gate, v�
 | Review diff / PR, chỉ phần thay đổi (`--fix` để sửa) | `/dev-kit:code-review` (khác `/code-review` có sẵn của Claude Code) |
 | Commit theo rule repo (`--vi`) | `/dev-kit:commit` |
 | Commit + push + mở PR (`--vi`, `--draft`, `--base`) | `/dev-kit:create-pr` |
-| Sửa bug theo nguyên nhân gốc | `/dev-kit:fix-bug` |
+| Sửa bug theo nguyên nhân gốc (`--add-test` để viết test hồi quy) | `/dev-kit:fix-bug` |
 | Giải thích vì sao code viết vậy + đề xuất hướng tốt hơn | `/dev-kit:explain-code` |
 | Ép file đã thay đổi phải sạch typecheck/lint/test trước khi Claude báo xong | hook `verify-gate` (chỉ khi dùng `execute-plan`, `fix-bug`) |
 
