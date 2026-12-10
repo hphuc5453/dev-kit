@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const SKILLS_DIR = path.join(ROOT, 'skills');
+const AGENTS_DIR = path.join(ROOT, 'agents');
 const MAX_SKILL_LINES = 300;
 const EXTERNAL_PLUGIN = /superpowers|commit-commands/i;
 const SKILL_REF = /\bdev-kit:([a-z][a-z-]*)/g;
@@ -15,6 +16,11 @@ function skillNames() {
   return fs.readdirSync(SKILLS_DIR, { withFileTypes: true })
     .filter((d) => d.isDirectory() && fs.existsSync(path.join(SKILLS_DIR, d.name, 'SKILL.md')))
     .map((d) => d.name);
+}
+
+function agentNames() {
+  if (!fs.existsSync(AGENTS_DIR)) return [];
+  return fs.readdirSync(AGENTS_DIR).filter((f) => f.endsWith('.md')).map((f) => f.slice(0, -3));
 }
 
 function walkMarkdown(dir) {
@@ -26,7 +32,8 @@ function walkMarkdown(dir) {
 }
 
 function scannedFiles() {
-  return [...walkMarkdown(SKILLS_DIR), path.join(ROOT, 'README.md'), path.join(ROOT, 'docs', 'USAGE.md')];
+  const agents = fs.existsSync(AGENTS_DIR) ? walkMarkdown(AGENTS_DIR) : [];
+  return [...walkMarkdown(SKILLS_DIR), ...agents, path.join(ROOT, 'README.md'), path.join(ROOT, 'docs', 'USAGE.md')];
 }
 
 function rel(file) {
@@ -62,8 +69,20 @@ test(`mỗi SKILL.md ≤ ${MAX_SKILL_LINES} dòng`, () => {
   }
 });
 
-test('mọi tham chiếu dev-kit:<tên> trỏ tới skill có thật', () => {
-  const known = new Set(skillNames());
+test('mỗi agent có frontmatter name/description/tools, name trùng tên file, không trùng tên skill', () => {
+  const skills = new Set(skillNames());
+  for (const name of agentNames()) {
+    const fm = readFrontmatter(path.join(AGENTS_DIR, `${name}.md`));
+    assert.ok(fm, `${name}: thiếu frontmatter`);
+    assert.strictEqual(fm.name, name, `${name}: name trong frontmatter là "${fm.name}"`);
+    assert.ok(fm.description, `${name}: thiếu description`);
+    assert.ok(fm.tools, `${name}: thiếu tools`);
+    assert.ok(!skills.has(name), `${name}: trùng tên skill`);
+  }
+});
+
+test('mọi tham chiếu dev-kit:<tên> trỏ tới skill hoặc agent có thật', () => {
+  const known = new Set([...skillNames(), ...agentNames()]);
   const broken = [];
   for (const file of scannedFiles()) {
     for (const m of fs.readFileSync(file, 'utf8').matchAll(SKILL_REF)) {
@@ -73,7 +92,7 @@ test('mọi tham chiếu dev-kit:<tên> trỏ tới skill có thật', () => {
   assert.deepStrictEqual([...new Set(broken)], []);
 });
 
-test('skills, README, USAGE không nhắc tới plugin ngoài đã bỏ', () => {
+test('skills, agents, README, USAGE không nhắc tới plugin ngoài đã bỏ', () => {
   const hits = [];
   for (const file of scannedFiles()) {
     fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {

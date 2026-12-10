@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // dev-kit verify-gate.
 //   baseline: (SessionStart) ghi lại trạng thái working tree lúc mở phiên.
-//   skill:    (UserPromptExpansion, PostToolUse Skill) bật gate khi gọi execute-plan/fix-bug,
+//   skill:    (UserPromptExpansion, PostToolUse Skill) bật gate khi gọi execute-plan/fix-bug/run-task,
 //             tắt khi chuyển sang skill khác. Cách quyết định: xem verify-trigger.cjs.
 //   stop:     (Stop) nếu gate đang bật và working tree khác baseline và khác lần verify pass gần nhất,
 //             chạy các lệnh trong <repo>/.claude/verify.json. Chỉ lỗi ở file đã thay đổi
