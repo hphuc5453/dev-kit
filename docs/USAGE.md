@@ -15,6 +15,8 @@ Tài liệu cho dev dùng dev-kit trong project hằng ngày. Tổng quan và l�
 | Chưa có spec, chỉ có ý tưởng hoặc mô tả còn mơ hồ | `/dev-kit:brainstorm <ý tưởng>` | Hỏi đáp → phương án → design doc |
 | Design doc đã duyệt | `/dev-kit:write-plan <design doc>` | Plan, mặc định TDD |
 | Task không cần / không muốn viết file test | `/dev-kit:write-plan <design doc> --skip-test` | Plan verify bằng lint/typecheck/test có sẵn + bước kiểm tra tay |
+| Muốn giao trọn task, Claude tự chạy từ yêu cầu tới diff, có tester / reviewer / QA độc lập | `/dev-kit:run-task <yêu cầu / spec> [--skip-test]` | Spec-check, plan, code, test chấp nhận, kết quả review và QA. Không commit ([mục 16](#16-chạy-trọn-task--dev-kitrun-task)) |
+| Giao task nhỏ (1–3 file, một cách làm) | `/dev-kit:run-task <yêu cầu> --solo` | Code + verify + tự review, không subagent, không file spec-check/plan |
 | Đã có plan | `/dev-kit:execute-plan <plan>` | Claude làm tuần tự từng task, tự review ở cuối, không commit (bạn tự commit sau khi review) |
 | Gặp bug | `/dev-kit:fix-bug <mô tả / log> [--add-test]` | Nguyên nhân gốc → duyệt → sửa → verify; `--add-test` để viết thêm test hồi quy |
 | Không hiểu vì sao code viết vậy, nghi có cách tốt hơn | `/dev-kit:explain-code <file:line / hàm>` | Lý do có bằng chứng → đánh giá → đề xuất, chờ bạn chọn |
@@ -41,6 +43,7 @@ Bug: /dev-kit:fix-bug
 Không hiểu code: /dev-kit:explain-code
 Không có spec, mô tả cụ thể: bắt đầu từ /dev-kit:check-spec <mô tả>
 Không có spec, chỉ có ý tưởng: bắt đầu từ /dev-kit:brainstorm
+Giao trọn task (tự chạy check-spec → write-plan → execute-plan → review → recheck): /dev-kit:run-task
 ```
 
 ### check-spec và brainstorm khác nhau thế nào?
@@ -91,6 +94,7 @@ Khi bắt đầu từ brainstorm (không qua check-spec): sẽ không có file s
 - [13. Ví dụ một task từ đầu đến cuối](#13-ví-dụ-một-task-từ-đầu-đến-cuối)
 - [14. Xử lý sự cố](#14-xử-lý-sự-cố)
 - [15. Câu hỏi thường gặp](#15-câu-hỏi-thường-gặp)
+- [16. Chạy trọn task — `/dev-kit:run-task`](#16-chạy-trọn-task--dev-kitrun-task)
 
 ---
 
@@ -423,25 +427,26 @@ Dùng khi code **chạy được** nhưng bạn không hiểu vì sao AI (hoặc
 
 ## 12. Hook verify-gate
 
-Hook chặn Claude báo "xong" khi typecheck, lint hoặc test còn báo lỗi ở **các file đã thay đổi**, **chỉ khi đang dùng `/dev-kit:execute-plan` hoặc `/dev-kit:fix-bug`**. Lỗi ở file khác (code cũ, phần của member khác) không chặn. Bạn không cần gọi hook; nó tự chạy.
+Hook chặn Claude báo "xong" khi typecheck, lint hoặc test còn báo lỗi ở **các file đã thay đổi**, **chỉ khi đang dùng `/dev-kit:execute-plan`, `/dev-kit:fix-bug` hoặc `/dev-kit:run-task`**. Lỗi ở file khác (code cũ, phần của member khác) không chặn. Bạn không cần gọi hook; nó tự chạy.
 
 ### Điều kiện hoạt động
 Hook chỉ chạy khi **đủ cả bốn** điều kiện:
 1. Thư mục làm việc nằm trong git repo.
 2. Repo có `.claude/verify.json` với `commands` không rỗng.
 3. Biến môi trường `DEV_KIT_VERIFY` khác `off`.
-4. Hook đang **bật**, tức là bạn đang dùng `execute-plan` hoặc `fix-bug`.
+4. Hook đang **bật**, tức là bạn đang dùng `execute-plan`, `fix-bug` hoặc `run-task`.
 
 | Việc xảy ra | Hook |
 |---|---|
-| Gọi `execute-plan` hoặc `fix-bug` (bạn gõ hoặc Claude tự gọi) | Bật |
+| Gọi `execute-plan`, `fix-bug` hoặc `run-task` (bạn gõ hoặc Claude tự gọi) | Bật |
 | Nhắn tiếp bình thường, không gọi skill (vd duyệt cách sửa của `fix-bug`) | Giữ nguyên |
-| Claude tự gọi `commit` (khi bạn yêu cầu) hoặc `code-review` (vd review cuối của `execute-plan`) | Giữ nguyên |
-| Gọi bất kỳ skill nào khác, hoặc bạn tự gõ `/dev-kit:commit`, `/dev-kit:code-review` | Tắt |
+| Claude tự gọi `commit` (khi bạn yêu cầu), `code-review` (vd review cuối của `execute-plan`), hoặc `check-spec`, `write-plan`, `recheck-spec` (các bước của `run-task`) | Giữ nguyên |
+| Subagent gọi skill (vd reviewer, QA của `run-task`) | Giữ nguyên |
+| Gọi bất kỳ skill nào khác, hoặc bạn tự gõ `/dev-kit:commit`, `/dev-kit:code-review`, `/dev-kit:check-spec`, `/dev-kit:write-plan`, `/dev-kit:recheck-spec` | Tắt |
 | Mở phiên mới hoặc `/clear` | Tắt |
 | Resume phiên cũ | Giữ nguyên |
 
-Skill khác cũng tính cả skill ngoài dev-kit. Nếu hook bị tắt khi đang làm dở, gọi lại `execute-plan` hoặc `fix-bug` để bật lại. Hook chỉ tính các thay đổi từ lúc bật lại.
+Skill khác cũng tính cả skill ngoài dev-kit. Nếu hook bị tắt khi đang làm dở, gọi lại `execute-plan`, `fix-bug` hoặc `run-task` để bật lại. Hook chỉ tính các thay đổi từ lúc bật lại.
 
 Tắt hook không bỏ các bước verify ghi trong chính skill, ví dụ `recheck-spec` và `code-review --fix` vẫn tự chạy lệnh verify.
 
@@ -589,7 +594,7 @@ Gặp bug trong lúc làm: dùng `/dev-kit:fix-bug <mô tả>`, xong quay lại 
 | Triệu chứng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
 | Lỗi hook `Cannot find module '...\.claude\hooks\<tên>.cjs'` | `~/.claude/settings.json` gọi script không còn tồn tại. Đây không phải hook của dev-kit: hook của dev-kit nằm trong thư mục plugin, không nằm trong `~/.claude/hooks` | Khôi phục script, hoặc xoá mục gọi script đó trong `hooks` của `~/.claude/settings.json` rồi khởi động lại phiên |
-| Hook không chạy | Không dùng `execute-plan`/`fix-bug` hoặc đã chuyển sang skill khác (xem [mục 12](#12-hook-verify-gate)), repo thiếu `.claude/verify.json`, không phải git repo, hoặc `DEV_KIT_VERIFY=off` đang được đặt | Chạy `/dev-kit:setup`; kiểm tra `git status`; kiểm tra env |
+| Hook không chạy | Không dùng `execute-plan`/`fix-bug`/`run-task` hoặc đã chuyển sang skill khác (xem [mục 12](#12-hook-verify-gate)), repo thiếu `.claude/verify.json`, không phải git repo, hoặc `DEV_KIT_VERIFY=off` đang được đặt | Chạy `/dev-kit:setup`; kiểm tra `git status`; kiểm tra env |
 | Hook không chạy dù đã có file | `commands` rỗng, JSON sai cú pháp, hoặc plugin chưa được nạp | Kiểm tra JSON; chạy `/plugin` để xem dev-kit đã bật chưa; khởi động lại phiên |
 | `node: command not found` | Node chưa có trong `PATH` của Claude Code | Cài Node hoặc thêm vào `PATH`, rồi mở lại Claude Code |
 | Claude bị chặn vì lỗi không liên quan task | File đã thay đổi có sẵn lỗi cũ, hoặc lệnh có `{files}` vẫn kiểm tra cả repo (ví dụ `npm run lint -- {files}` với script `eslint .`) | Lỗi cũ: ghi vào `docs/tech-debt.md` và loại trừ đúng file đó. Lệnh sai: gọi thẳng tool với `{files}` |
@@ -621,3 +626,52 @@ Không trực tiếp. Hãy export ra `.pdf`, `.md` hoặc `.docx` rồi đặt v
 
 **Phát triển dev-kit thì test thế nào?**
 Chạy `npm test` ở thư mục dev-kit (test hook verify-gate, điều kiện bật và phạm vi file, script detect-stack, annotate-diff và cấu trúc skill bằng `node:test`, không cần cài dependency). Sau khi sửa, chạy `/plugin marketplace update dev-kit` rồi khởi động lại phiên để dùng bản mới.
+
+---
+
+## 16. Chạy trọn task — `/dev-kit:run-task`
+
+Giao một yêu cầu, Claude tự chạy cả quy trình như một nhóm dev nhỏ rồi dừng ở bước bạn xem diff. Nguyên tắc: **một agent làm, nhiều agent soát**.
+
+| Vai trò | Ai | Thấy gì | Được làm gì |
+|---|---|---|---|
+| Dev | phiên chính | mọi thứ, xuyên suốt từ yêu cầu tới sửa lỗi | code, test, sửa lỗi; không commit |
+| Tester | agent `task-tester` | spec-check + Interfaces của plan, **không** thấy code | chỉ ghi file test chấp nhận |
+| Reviewer | agent `task-reviewer` | diff + spec-check, **không** đọc plan | chỉ đọc |
+| QA | agent `task-qa` | spec-check + code trên branch | chỉ ghi kết quả recheck vào spec-check |
+
+Phần làm giao cho một agent vì mỗi lần bàn giao giữa các agent là mất chi tiết. Phần soát giao cho agent mới vì người viết code thường review theo đúng cách mình đã nghĩ nên dễ bỏ sót lỗi của chính mình.
+
+### Cú pháp
+```
+/dev-kit:run-task <yêu cầu / đường dẫn spec / ticket> [--skip-test]
+/dev-kit:run-task <yêu cầu> --solo
+/dev-kit:run-task docs/plans/<plan đang chạy dở>.md      # tiếp tục sau khi bị ngắt
+```
+
+### Chế độ đầy đủ
+```
+1. check-spec        → docs/spec-checks/<slug>-spec-check.md (câu hỏi mở → quyết định tạm ⏳)
+2. write-plan        → docs/plans/<ngày>-<slug>.md, cuối plan có mục "## Run-task" ghi tiến độ
+3. task-tester       → test chấp nhận (tên file có "acceptance"), fail vì chưa có code
+                       (bỏ qua khi --skip-test hoặc repo không có lệnh test)
+4. execute-plan      → code tới khi test của plan và test chấp nhận đều pass
+5. task-reviewer     → vòng 1; còn lỗi quan trọng → dev sửa → reviewer mới, vòng 2
+6. task-qa           → recheck-spec + verify; còn ❌ → dev sửa → QA mới, lần 2
+7. Báo cáo           → quyết định tạm cần bạn xác nhận, kết quả từng vòng soát, việc còn lại
+```
+
+- Claude chỉ dừng hỏi khi không hiểu được yêu cầu, khi một câu hỏi mở làm phạm vi khác hẳn tuỳ câu trả lời, hoặc khi sắp làm thao tác không đảo ngược được. Các câu hỏi mở khác được quyết định tạm, ghi `⏳ Tạm: …` trong spec-check, và liệt kê ở báo cáo cuối để bạn xác nhận.
+- Dev không được sửa test chấp nhận để cho pass. Chỉ sửa khi test mâu thuẫn với spec-check, và phải ghi lại trong plan để reviewer soát.
+- Review tối đa 2 vòng, QA tối đa 2 lần. Hết vòng mà vẫn còn lỗi thì Claude dừng sửa và báo lại cho bạn.
+- Lỗi nhỏ và lỗi nghi ngờ không được sửa tự động, chỉ liệt kê.
+- Không commit. Xem diff xong thì dùng `/dev-kit:create-pr`.
+
+### Chế độ `--solo`
+Cho task nhỏ (1–3 file, chỉ một cách làm): không gọi subagent, không tạo file spec-check hay plan. Claude đọc code, liệt kê các ý "xong khi…", code (có test trước nếu thay đổi hành vi và repo có test), chạy verify, tự review theo checklist của `code-review`, rồi báo cáo. Đây là tự review nên yếu hơn chế độ đầy đủ. Nếu task hoá ra lớn hơn dự kiến, Claude sẽ đề xuất chạy thêm `/dev-kit:code-review` trong phiên mới.
+
+### Chi phí
+Chế độ đầy đủ gọi 3–5 subagent, mỗi agent đọc lại code từ đầu, nên tốn token gấp nhiều lần so với tự làm. Hãy dùng nó cho task có spec và có nhiều yêu cầu cần chấm. Việc sửa vài dòng nên dùng `--solo`.
+
+### Khi bị ngắt giữa chừng
+Tiến độ nằm trong mục `## Run-task` ở cuối plan, mỗi bước xong được tick kèm kết quả. Gọi `/dev-kit:run-task <plan>` để chạy tiếp từ bước chưa tick.

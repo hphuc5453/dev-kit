@@ -13,13 +13,14 @@ Hướng dẫn chi tiết (cách gọi từng skill, cấu hình verify-gate, v�
 | Bàn và chốt cách làm → design doc | `/dev-kit:brainstorm` |
 | Lập plan chia task (TDD hoặc `--skip-test`) | `/dev-kit:write-plan` |
 | Triển khai plan tuần tự trong một phiên | `/dev-kit:execute-plan` |
+| Chạy trọn một task: dev làm xuyên suốt, tester / reviewer / QA là agent độc lập (`--solo` cho task nhỏ) | `/dev-kit:run-task` + agent `task-tester`, `task-reviewer`, `task-qa` |
 | Chấm từng yêu cầu sau khi code | `/dev-kit:recheck-spec` |
 | Review diff / PR, chỉ phần thay đổi (`--fix` để sửa) | `/dev-kit:code-review` (khác `/code-review` có sẵn của Claude Code) |
 | Commit theo rule repo (`--vi`) | `/dev-kit:commit` |
 | Commit + push + mở PR (`--vi`, `--draft`, `--base`) | `/dev-kit:create-pr` |
 | Sửa bug theo nguyên nhân gốc (`--add-test` để viết test hồi quy) | `/dev-kit:fix-bug` |
 | Giải thích vì sao code viết vậy + đề xuất hướng tốt hơn | `/dev-kit:explain-code` |
-| Ép file đã thay đổi phải sạch typecheck/lint/test trước khi Claude báo xong | hook `verify-gate` (chỉ khi dùng `execute-plan`, `fix-bug`) |
+| Ép file đã thay đổi phải sạch typecheck/lint/test trước khi Claude báo xong | hook `verify-gate` (chỉ khi dùng `execute-plan`, `fix-bug`, `run-task`) |
 
 Plugin đi kèm khuyến nghị: `security-guidance` (claude-plugins-official), cảnh báo bảo mật chạy ngầm.
 
@@ -37,11 +38,15 @@ Task có spec ──► /dev-kit:check-spec ──► chốt câu hỏi mở
               (bug: /dev-kit:fix-bug · chưa hiểu code: /dev-kit:explain-code)
                          │
                          ▼
-              verify-gate (chỉ với execute-plan, fix-bug) chạy khi Claude định dừng: fail → phải sửa tiếp
+              verify-gate (chỉ với execute-plan, fix-bug, run-task) chạy khi Claude định dừng: fail → phải sửa tiếp
                          │
                          ▼
               /dev-kit:recheck-spec ──► /dev-kit:code-review ──► /dev-kit:create-pr
                                                                (hoặc /dev-kit:commit)
+
+Giao trọn task ──► /dev-kit:run-task <yêu cầu> [--solo] [--skip-test]
+                   check-spec → write-plan → tester viết test chấp nhận → execute-plan
+                   → reviewer độc lập (≤ 2 vòng) → QA recheck-spec (≤ 2 lần) → báo cáo, chờ bạn xem diff
 ```
 
 ## Cài đặt
@@ -74,7 +79,7 @@ Cập nhật sau khi sửa dev-kit: `/plugin marketplace update dev-kit` rồi k
     "timeoutSec": 600
   }
   ```
-- **Chỉ chạy khi dùng `/dev-kit:execute-plan` hoặc `/dev-kit:fix-bug`** (bạn gõ hoặc Claude tự gọi). Chuyển sang skill khác, `/clear` hoặc mở phiên mới thì tắt; riêng `commit` và `code-review` do Claude tự gọi giữa chừng thì không tắt.
+- **Chỉ chạy khi dùng `/dev-kit:execute-plan`, `/dev-kit:fix-bug` hoặc `/dev-kit:run-task`** (bạn gõ hoặc Claude tự gọi). Chuyển sang skill khác, `/clear` hoặc mở phiên mới thì tắt; riêng `commit`, `code-review`, `check-spec`, `write-plan`, `recheck-spec` do Claude tự gọi giữa chừng thì không tắt.
 - Lúc gọi skill ghi baseline working tree. Khi Claude định dừng: nếu code **không đổi** so với baseline hoặc so với lần pass gần nhất → bỏ qua; ngược lại chạy lần lượt các lệnh.
 - **Chỉ chặn vì file đã thay đổi** (chưa commit, gồm file mới; không tính file sửa dở từ trước khi gọi skill mà không đổi thêm): `{files}` được thay bằng danh sách file đó; lệnh không có `{files}` vẫn chạy cả repo nhưng chỉ chặn khi output báo lỗi ở file đã đổi. Lỗi ở file khác chỉ báo cho bạn, và Claude được dặn không sửa file khác. Chi tiết: [USAGE §12](docs/USAGE.md#12-hook-verify-gate).
 - Fail quá `maxAttempts` lần liên tiếp → cho dừng và báo user (tránh lặp vô hạn).

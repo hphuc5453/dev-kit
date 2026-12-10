@@ -4,9 +4,10 @@
 'use strict';
 
 const PLUGIN_PREFIX = /^dev-kit:/;
-const GATED_SKILLS = new Set(['execute-plan', 'fix-bug']);
-// Claude có thể tự gọi các skill này giữa chừng (review cuối của execute-plan, commit khi user yêu cầu) → không tắt gate.
-const HELPER_SKILLS = new Set(['commit', 'code-review']);
+const GATED_SKILLS = new Set(['execute-plan', 'fix-bug', 'run-task']);
+// Claude có thể tự gọi các skill này giữa chừng (các bước của run-task, review cuối của execute-plan,
+// commit khi user yêu cầu) → không tắt gate.
+const HELPER_SKILLS = new Set(['commit', 'code-review', 'check-spec', 'write-plan', 'recheck-spec']);
 
 function typedSkill(input) {
   return input.expansion_type === 'slash_command' ? input.command_name : null;

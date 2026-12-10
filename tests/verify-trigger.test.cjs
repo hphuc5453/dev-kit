@@ -88,6 +88,32 @@ test('commit/code-review: Claude tự gọi → giữ nguyên, user gõ → ng�
   }
 });
 
+test('run-task: user gõ hoặc Claude tự gọi → verify', () => {
+  assert.strictEqual(stopAfter(typed('dev-kit:run-task')), 2);
+  assert.strictEqual(stopAfter(called('dev-kit:run-task')), 2);
+});
+
+test('run-task tự gọi check-spec, write-plan, execute-plan, recheck-spec → gate không tắt giữa chừng', () => {
+  const steps = ['dev-kit:check-spec', 'dev-kit:write-plan', 'dev-kit:execute-plan', 'dev-kit:recheck-spec'];
+  assert.strictEqual(stopAfter(typed('dev-kit:run-task'), ...steps.map((name) => called(name))), 2);
+});
+
+test('check-spec, write-plan, recheck-spec: user gõ → ngừng verify; Claude tự gọi khi gate tắt → không verify', () => {
+  for (const name of ['dev-kit:check-spec', 'dev-kit:write-plan', 'dev-kit:recheck-spec']) {
+    assert.strictEqual(stopAfter(typed('dev-kit:run-task'), typed(name)), 0, name);
+    assert.strictEqual(stopAfter(called(name)), 0, name);
+  }
+});
+
+test('run-task: file đổi trước khi gọi execute-plan (vd test chấp nhận) vẫn được verify', () => {
+  const session = startSession();
+  session.skill(typed('dev-kit:run-task'));
+  session.skill(called('dev-kit:check-spec'));
+  session.edit('test chấp nhận\n');
+  session.skill(called('dev-kit:execute-plan'));
+  assert.strictEqual(session.stop(), 2);
+});
+
 test('skill do subagent gọi và prompt MCP → giữ nguyên trạng thái', () => {
   const subagent = { agent_id: 'agent-1' };
   const mcpPrompt = { ...typed('mcp__x__y'), expansion_type: 'mcp_prompt' };
