@@ -1,6 +1,6 @@
 {
   "name": "dev-kit",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Claude Code plugin: setup, verify-gate, check-spec, brainstorm, write-plan, execute-plan, run-task, recheck-spec, code-review, commit, create-pr, fix-bug, explain-code",
   "scripts": {

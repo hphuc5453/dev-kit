@@ -236,12 +236,15 @@ Skill tự tạo `.dev-kit/.gitignore` khi ghi file đầu tiên. Muốn đưa m
 ```
 /dev-kit:check-spec https://docs.example.com/payments/refund
 /dev-kit:check-spec https://docs.example.com/payments/ Goal: hoàn tiền một phần   # cả mục docs: skill tự thêm --depth 1
+/dev-kit:check-spec https://docs.google.com/document/d/<id>/edit mục "3. Hoàn tiền"   # doc lớn: chỉ lấy mục này và mục con
 ```
 - Mỗi lần chạy, skill tải docs **mới nhất** bằng script `skills/check-spec/scripts/fetch-docs.cjs` về `.dev-kit/spec-checks/<slug>-sources/` (mỗi trang một file `.md` + `index.md`), rồi chỉ đọc những đoạn liên quan. Không đọc bằng WebFetch vì WebFetch trả bản tóm tắt, không chép nguyên văn được text lỗi/label.
 - Script ưu tiên bản markdown gốc của site (header `Accept: text/markdown`, `<link rel="alternate">`, link GitHub blob → raw). Không có thì chuyển HTML sang markdown, bỏ nav/sidebar/footer/script. Thường nhẹ hơn HTML gốc 5–15 lần.
+- **Chỉ lấy một mục**: nêu tiêu đề mục/heading trong lệnh → script chỉ giữ mục đó (và mục con), so không phân biệt hoa/thường, dấu. Hợp với doc lớn, chỉ một phần liên quan task. Tên mục không khớp → script in danh sách heading để chọn lại.
+- **Google Docs**: doc chia sẻ "Bất kỳ ai có đường liên kết" được tải qua bản xuất markdown (trang `/edit` là cả ứng dụng web, nặng hơn hàng chục lần), ảnh nhúng bị bỏ. Doc chưa chia sẻ → dùng MCP Google Docs.
 - Thư mục `<slug>-sources/` là bản chụp docs lúc chốt yêu cầu. Khi recheck, skill tải lại và so với bản chụp để báo phần docs đã đổi.
 - Không dùng được cho: docs cần đăng nhập (Google Docs, Confluence, Notion, repo private: skill dùng MCP / `gh` nếu có), trang render hoàn toàn bằng JS (script báo exit 3: dùng browser MCP, hoặc đưa link bản markdown/raw).
-- Chạy tay: `node skills/check-spec/scripts/fetch-docs.cjs <url> --out <dir> [--depth 1] [--max-pages 30] [--prefix /docs/]`.
+- Chạy tay: `node skills/check-spec/scripts/fetch-docs.cjs <url> --out <dir> [--section "<tiêu đề>"]... [--depth 1] [--max-pages 30] [--prefix /docs/]`.
 
 ---
 
