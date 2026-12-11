@@ -9,12 +9,12 @@ Hướng dẫn chi tiết (cách gọi từng skill, cấu hình verify-gate, v�
 | Việc | Thành phần |
 |---|---|
 | Setup rule + lint độ phức tạp cho repo | `/dev-kit:setup` |
-| Chốt yêu cầu trước khi code | `/dev-kit:check-spec` |
+| Chốt yêu cầu trước khi code (spec là file hoặc link docs: tải bản mới nhất về rồi mới đọc) | `/dev-kit:check-spec` |
 | Bàn và chốt cách làm → design doc | `/dev-kit:brainstorm` |
 | Lập plan chia task (TDD hoặc `--skip-test`) | `/dev-kit:write-plan` |
 | Triển khai plan tuần tự trong một phiên | `/dev-kit:execute-plan` |
 | Chạy trọn một task: dev làm xuyên suốt, tester / reviewer / QA là agent độc lập (`--solo` cho task nhỏ) | `/dev-kit:run-task` + agent `task-tester`, `task-reviewer`, `task-qa` |
-| Chấm từng yêu cầu sau khi code | `/dev-kit:recheck-spec` |
+| Chấm từng yêu cầu sau khi code (spec từ link: tải lại, báo phần docs đã đổi) | `/dev-kit:recheck-spec` |
 | Review diff / PR, chỉ phần thay đổi (`--fix` để sửa) | `/dev-kit:code-review` (khác `/code-review` có sẵn của Claude Code) |
 | Commit theo rule repo (`--vi`) | `/dev-kit:commit` |
 | Commit + push + mở PR (`--vi`, `--draft`, `--base`) | `/dev-kit:create-pr` |

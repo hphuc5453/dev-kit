@@ -10,8 +10,8 @@ Tài liệu cho dev dùng dev-kit trong project hằng ngày. Tổng quan và l�
 | Có spec / ticket / AC, chưa code | `/dev-kit:check-spec <spec>` | File spec-check: yêu cầu có ID, edge case, câu hỏi mở |
 | Không có docs, nhưng **mô tả đã cụ thể** (biết rõ cần gì) | `/dev-kit:check-spec <mô tả>` | Như trên, mô tả của bạn chính là spec |
 | Spec-check đã chốt, **chỉ có một cách làm hợp lý**, task nhỏ | `Làm task theo <spec-check>, không cần brainstorm, làm luôn` | Code luôn, có test trước |
-| Spec-check đã chốt, **chỉ có một cách làm hợp lý**, task lớn | `/dev-kit:write-plan <spec-check>` | Plan chia task ở `docs/plans/` |
-| Spec-check đã chốt nhưng **còn phải chọn cách làm** (BE hay FE, có bảng mới không...) | `/dev-kit:brainstorm <spec-check>` | Bàn phương án → design doc ở `docs/specs/` |
+| Spec-check đã chốt, **chỉ có một cách làm hợp lý**, task lớn | `/dev-kit:write-plan <spec-check>` | Plan chia task ở `.dev-kit/plans/` |
+| Spec-check đã chốt nhưng **còn phải chọn cách làm** (BE hay FE, có bảng mới không...) | `/dev-kit:brainstorm <spec-check>` | Bàn phương án → design doc ở `.dev-kit/specs/` |
 | Chưa có spec, chỉ có ý tưởng hoặc mô tả còn mơ hồ | `/dev-kit:brainstorm <ý tưởng>` | Hỏi đáp → phương án → design doc |
 | Design doc đã duyệt | `/dev-kit:write-plan <design doc>` | Plan, mặc định TDD |
 | Task không cần / không muốn viết file test | `/dev-kit:write-plan <design doc> --skip-test` | Plan verify bằng lint/typecheck/test có sẵn + bước kiểm tra tay |
@@ -52,7 +52,7 @@ Hai skill bổ sung cho nhau, không thay thế nhau:
 | | `/dev-kit:check-spec` | `/dev-kit:brainstorm` |
 |---|---|---|
 | Trả lời câu hỏi | Spec yêu cầu **gì**, chỗ nào thiếu hoặc mâu thuẫn | Làm **thế nào**, chọn phương án nào |
-| Đầu ra | `*-spec-check.md`: nguồn đúng cho **yêu cầu** | `docs/specs/*-design.md`: nguồn đúng cho **cách làm** |
+| Đầu ra | `*-spec-check.md`: nguồn đúng cho **yêu cầu** | `.dev-kit/specs/*-design.md`: nguồn đúng cho **cách làm** |
 | Sau khi code | `/dev-kit:recheck-spec` chấm theo file này | Không có |
 
 Khi gọi brainstorm hoặc write-plan sau check-spec, luôn trỏ tới file spec-check để skill không hỏi lại phần đã chốt.
@@ -72,7 +72,7 @@ Mẹo nhận biết: thử viết ra 3–5 dòng "xong khi…". Viết được 
 
 Khi chạy check-spec chỉ với mô tả:
 - Skill tự đánh ID `R1`, `R2`… cho từng ý trong mô tả. Mô tả càng ngắn thì phần **Câu hỏi mở** càng dài, vì skill không tự bịa yêu cầu bạn chưa nói.
-- File kết quả nằm ở `docs/spec-checks/<slug>-spec-check.md`.
+- File kết quả nằm ở `.dev-kit/spec-checks/<slug>-spec-check.md`.
 - Repo chưa có CLAUDE.md hay docs vẫn chạy được; skill dò phạm vi code bằng từ khoá trong mô tả.
 
 Khi bắt đầu từ brainstorm (không qua check-spec): sẽ không có file spec-check, nên `/dev-kit:recheck-spec` lúc cuối phải trích yêu cầu từ design doc. Muốn chấm chặt theo từng ID thì sau khi design doc được duyệt, chạy `/dev-kit:check-spec <design doc>` trước `/dev-kit:write-plan`.
@@ -188,6 +188,7 @@ Dùng **trước khi code** cho task có tài liệu yêu cầu (spec, ticket, c
 /dev-kit:check-spec [đường dẫn spec] [nội dung task / AC]
 ```
 - Spec hỗ trợ `.md`, `.txt`, `.pdf`, `.docx`. Đường dẫn tính từ root repo, có thể viết `@docs/...`.
+- Spec cũng có thể là **link docs** (`https://...`), hợp với docs được cập nhật liên tục. Xem [Spec từ link](#spec-từ-link).
 - Nội dung task có thể dán nhiều dòng gồm Goal, Checklist, AC và các ID như `UC_01`, `BR3`.
 - Phải có ít nhất spec **hoặc** nội dung task.
 
@@ -214,10 +215,33 @@ Không có spec, chỉ có mô tả:
 → Chốt hết câu hỏi mở (trả lời trong chat, skill ghi vào file) rồi mới bắt đầu. Bước tiếp: làm luôn (task nhỏ), `/dev-kit:write-plan <spec-check>` (task lớn), hoặc `/dev-kit:brainstorm <spec-check>` (còn phải chọn cách làm).
 
 ### File kết quả
-- Có file spec: `<thư mục chứa spec>/<slug>-spec-check.md`, ví dụ `docs/specs/ap-ma-giam-gia-spec-check.md`.
-- Không có file spec: `docs/spec-checks/<slug>-spec-check.md`.
+- Luôn ở `.dev-kit/spec-checks/<slug>-spec-check.md`, ví dụ `.dev-kit/spec-checks/ap-ma-giam-gia-spec-check.md` (spec là file trong repo, link hay chỉ có mô tả đều vậy).
 
-File gồm các mục: Tổng quan (bảng ID / hiện trạng) · Chi tiết từng yêu cầu · Edge case · Câu hỏi mở · Phạm vi · Thứ tự đề xuất. Sau khi code, `/dev-kit:recheck-spec` thêm kết quả chấm vào cuối file này. Nên commit file cùng PR để reviewer xem.
+File gồm các mục: Tổng quan (bảng ID / hiện trạng) · Chi tiết từng yêu cầu · Edge case · Câu hỏi mở · Phạm vi · Thứ tự đề xuất. Sau khi code, `/dev-kit:recheck-spec` thêm kết quả chấm vào cuối file này.
+
+### File sinh ra không lên git
+Mọi file dev-kit sinh ra trong quá trình làm task nằm chung một thư mục `.dev-kit/` ở root repo:
+
+```
+.dev-kit/
+  .gitignore              # chứa "*": cả thư mục không lên git, không cần sửa .gitignore của repo
+  spec-checks/            # <slug>-spec-check.md, <slug>-sources/ (bản chụp docs từ link)
+  specs/                  # design doc của brainstorm
+  plans/                  # plan của write-plan / run-task
+```
+
+Skill tự tạo `.dev-kit/.gitignore` khi ghi file đầu tiên. Muốn đưa một file lên git (vd chia sẻ plan với team) → chép ra chỗ khác, hoặc `git add -f`. Spec-check cũ ở `docs/spec-checks/` hoặc cạnh spec vẫn được `recheck-spec` tìm thấy. Muốn để chỗ khác thì ghi rõ trong CLAUDE.md, `brainstorm` / `write-plan` sẽ theo.
+
+### Spec từ link
+```
+/dev-kit:check-spec https://docs.example.com/payments/refund
+/dev-kit:check-spec https://docs.example.com/payments/ Goal: hoàn tiền một phần   # cả mục docs: skill tự thêm --depth 1
+```
+- Mỗi lần chạy, skill tải docs **mới nhất** bằng script `skills/check-spec/scripts/fetch-docs.cjs` về `.dev-kit/spec-checks/<slug>-sources/` (mỗi trang một file `.md` + `index.md`), rồi chỉ đọc những đoạn liên quan. Không đọc bằng WebFetch vì WebFetch trả bản tóm tắt, không chép nguyên văn được text lỗi/label.
+- Script ưu tiên bản markdown gốc của site (header `Accept: text/markdown`, `<link rel="alternate">`, link GitHub blob → raw). Không có thì chuyển HTML sang markdown, bỏ nav/sidebar/footer/script. Thường nhẹ hơn HTML gốc 5–15 lần.
+- Thư mục `<slug>-sources/` là bản chụp docs lúc chốt yêu cầu. Khi recheck, skill tải lại và so với bản chụp để báo phần docs đã đổi.
+- Không dùng được cho: docs cần đăng nhập (Google Docs, Confluence, Notion, repo private: skill dùng MCP / `gh` nếu có), trang render hoàn toàn bằng JS (script báo exit 3: dùng browser MCP, hoặc đưa link bản markdown/raw).
+- Chạy tay: `node skills/check-spec/scripts/fetch-docs.cjs <url> --out <dir> [--depth 1] [--max-pages 30] [--prefix /docs/]`.
 
 ---
 
@@ -226,7 +250,7 @@ File gồm các mục: Tổng quan (bảng ID / hiện trạng) · Chi tiết t�
 Dùng khi còn phải **chọn cách làm**, hoặc khi chỉ có ý tưởng, chưa rõ cần làm gì.
 
 ```
-/dev-kit:brainstorm docs/specs/ap-ma-giam-gia-spec-check.md
+/dev-kit:brainstorm .dev-kit/spec-checks/ap-ma-giam-gia-spec-check.md
 /dev-kit:brainstorm Muốn có trang thống kê doanh thu theo tuần cho admin
 ```
 
@@ -234,7 +258,7 @@ Skill sẽ:
 1. Đọc spec-check, code liên quan, CLAUDE.md trước khi hỏi. Không hỏi lại điều spec-check hoặc code đã trả lời.
 2. Nhắc lại yêu cầu bằng lời của nó để bạn sửa, rồi hỏi **từng câu một**, ưu tiên câu về "vì sao" và điểm làm thay đổi thứ được build.
 3. Đưa 2–3 phương án kèm đánh đổi và khuyến nghị, trong một tin nhắn riêng, để bạn chọn.
-4. Viết design doc vào `docs/specs/YYYY-MM-DD-<slug>-design.md` (ngắn cho thay đổi nhỏ, đầy đủ cho dự án), tự rà, rồi đưa bạn duyệt.
+4. Viết design doc vào `.dev-kit/specs/YYYY-MM-DD-<slug>-design.md` (ngắn cho thay đổi nhỏ, đầy đủ cho dự án), tự rà, rồi đưa bạn duyệt.
 
 Skill **không code** cho tới khi bạn duyệt design doc. Cần xem giao diện thì skill phác thảo bằng ASCII trong chat. Muốn bỏ phần hỏi đáp thì nói *"làm luôn"*: skill nêu các lựa chọn lớn nó tự quyết rồi làm.
 
@@ -245,11 +269,11 @@ Bước tiếp: `/dev-kit:write-plan <design doc>`.
 ## 5. Lập plan — `/dev-kit:write-plan`
 
 ```
-/dev-kit:write-plan docs/specs/2026-11-27-ap-ma-giam-gia-design.md
-/dev-kit:write-plan docs/specs/2026-11-27-ap-ma-giam-gia-design.md --skip-test
+/dev-kit:write-plan .dev-kit/specs/2026-11-27-ap-ma-giam-gia-design.md
+/dev-kit:write-plan .dev-kit/specs/2026-11-27-ap-ma-giam-gia-design.md --skip-test
 ```
 
-Plan lưu ở `docs/plans/YYYY-MM-DD-<slug>.md`, gồm:
+Plan lưu ở `.dev-kit/plans/YYYY-MM-DD-<slug>.md`, gồm:
 - Header: Goal, Architecture, Tech Stack, link Spec / Spec-check, **Chế độ test**.
 - **Ràng buộc chung** chép nguyên văn từ spec, và **Điểm cần soát kỹ** (input / tình huống lỗi dễ gây hại mà spec chưa nói tới).
 - Các task, mỗi task có file cần tạo/sửa, interface dùng và cung cấp, các bước checkbox nhỏ (2–5 phút), lệnh chạy kèm kết quả mong đợi. Plan không có bước commit.
@@ -269,7 +293,7 @@ Skill tự rà plan so với spec (yêu cầu nào chưa có task, bước mơ h
 ## 6. Triển khai plan — `/dev-kit:execute-plan`
 
 ```
-/dev-kit:execute-plan docs/plans/2026-11-27-ap-ma-giam-gia.md
+/dev-kit:execute-plan .dev-kit/plans/2026-11-27-ap-ma-giam-gia.md
 ```
 
 - Đang ở main/master → skill tạo branch mới trước khi sửa code.
@@ -288,8 +312,8 @@ Bước tiếp: `/dev-kit:recheck-spec` (nếu có spec-check), rồi `/dev-kit:
 ## 7. Chấm spec sau khi code — `/dev-kit:recheck-spec`
 
 ```
-/dev-kit:recheck-spec docs/specs/ap-ma-giam-gia-spec-check.md
-/dev-kit:recheck-spec docs/specs/checkout.pdf      # tự tìm spec-check cùng thư mục
+/dev-kit:recheck-spec .dev-kit/spec-checks/ap-ma-giam-gia-spec-check.md
+/dev-kit:recheck-spec docs/specs/checkout.pdf      # tự tìm spec-check có Nguồn là file này
 ```
 
 Skill chấm từng yêu cầu trong spec-check:
@@ -305,6 +329,8 @@ Ngoài ra skill còn:
 - Chạy lệnh verify ở chế độ chỉ đọc (không `--fix`). Lỗi thuộc task được ghi là **Blocker**; lỗi có sẵn từ trước được ghi riêng.
 - Ghi chú yêu cầu nghiệp vụ quan trọng nhưng chưa có test.
 - Liệt kê **phần làm thừa**: thay đổi trong diff không thuộc yêu cầu nào (dấu hiệu scope creep).
+
+Spec từ link: skill tải lại docs vào thư mục tạm, so với bản chụp `<slug>-sources/` lúc check-spec. Docs đã đổi → yêu cầu bị ảnh hưởng chấm theo bản mới, ghi vào mục "Docs đã đổi từ lúc check-spec", và gợi ý chạy lại `/dev-kit:check-spec <link>` để cập nhật yêu cầu.
 
 Kết quả được thêm vào cuối file spec-check dưới mục `## Kết quả recheck <ngày>`; mỗi lần chạy thêm một mục mới để thấy tiến độ. `/dev-kit:create-pr` đọc mục mới nhất để đưa vào mô tả PR. Chưa có spec-check thì skill trích yêu cầu từ spec gốc, tạo file rồi chấm. Skill **không sửa code**.
 
@@ -557,24 +583,24 @@ Task: *"Thêm áp mã giảm giá ở checkout"*, spec ở `docs/specs/checkout.
 
 ```
 1. /dev-kit:check-spec docs/specs/checkout.pdf
-   → docs/specs/ap-ma-giam-gia-spec-check.md: 8 yêu cầu, 3 câu hỏi mở
+   → .dev-kit/spec-checks/ap-ma-giam-gia-spec-check.md: 8 yêu cầu, 3 câu hỏi mở
    → hỏi PM, trả lời trong chat, skill ghi vào file spec-check
 
 2. Còn phải chọn: tính giá giảm ở BE hay FE?
-   /dev-kit:brainstorm docs/specs/ap-ma-giam-gia-spec-check.md
-   → chọn "tính ở BE" → docs/specs/2026-11-27-ap-ma-giam-gia-design.md → bạn duyệt
+   /dev-kit:brainstorm .dev-kit/spec-checks/ap-ma-giam-gia-spec-check.md
+   → chọn "tính ở BE" → .dev-kit/specs/2026-11-27-ap-ma-giam-gia-design.md → bạn duyệt
    (Nếu chỉ có một cách làm hợp lý: bỏ bước này, gọi thẳng /dev-kit:write-plan <spec-check>)
 
-3. /dev-kit:write-plan docs/specs/2026-11-27-ap-ma-giam-gia-design.md
-   → docs/plans/2026-11-27-ap-ma-giam-gia.md: 5 task, Chế độ test: TDD
+3. /dev-kit:write-plan .dev-kit/specs/2026-11-27-ap-ma-giam-gia-design.md
+   → .dev-kit/plans/2026-11-27-ap-ma-giam-gia.md: 5 task, Chế độ test: TDD
 
-4. /dev-kit:execute-plan docs/plans/2026-11-27-ap-ma-giam-gia.md
+4. /dev-kit:execute-plan .dev-kit/plans/2026-11-27-ap-ma-giam-gia.md
    → tạo branch feat/ap-ma-giam-gia, từng task: test fail → code → pass (không commit)
 
 5. Claude định báo xong → verify-gate chạy
    → lint fail: hàm applyCoupon 72 dòng > 50 → Claude tự tách hàm → chạy lại, pass
 
-6. /dev-kit:recheck-spec docs/specs/ap-ma-giam-gia-spec-check.md
+6. /dev-kit:recheck-spec .dev-kit/spec-checks/ap-ma-giam-gia-spec-check.md
    → 7 ✅ · 1 ⚠️ (text lỗi lệch spec) → sửa → chạy lại → 8 ✅
 
 7. /dev-kit:code-review --fix
@@ -646,13 +672,13 @@ Phần làm giao cho một agent vì mỗi lần bàn giao giữa các agent là
 ```
 /dev-kit:run-task <yêu cầu / đường dẫn spec / ticket> [--skip-test]
 /dev-kit:run-task <yêu cầu> --solo
-/dev-kit:run-task docs/plans/<plan đang chạy dở>.md      # tiếp tục sau khi bị ngắt
+/dev-kit:run-task .dev-kit/plans/<plan đang chạy dở>.md      # tiếp tục sau khi bị ngắt
 ```
 
 ### Chế độ đầy đủ
 ```
-1. check-spec        → docs/spec-checks/<slug>-spec-check.md (câu hỏi mở → quyết định tạm ⏳)
-2. write-plan        → docs/plans/<ngày>-<slug>.md, cuối plan có mục "## Run-task" ghi tiến độ
+1. check-spec        → .dev-kit/spec-checks/<slug>-spec-check.md (câu hỏi mở → quyết định tạm ⏳)
+2. write-plan        → .dev-kit/plans/<ngày>-<slug>.md, cuối plan có mục "## Run-task" ghi tiến độ
 3. task-tester       → test chấp nhận (tên file có "acceptance"), fail vì chưa có code
                        (bỏ qua khi --skip-test hoặc repo không có lệnh test)
 4. execute-plan      → code tới khi test của plan và test chấp nhận đều pass
