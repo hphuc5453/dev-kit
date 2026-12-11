@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const SCRIPT = path.join(__dirname, '..', 'skills', 'check-spec', 'scripts', 'fetch-docs.cjs');
-const { isPrivateAddress, htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, parseArgs } = require(SCRIPT);
+const { isPrivateAddress, stripEmbeddedImages, extractSections, htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, parseArgs } = require(SCRIPT);
 
 const page = (body, head = '') => `<!doctype html><html><head><title>T</title>${head}</head><body>
 <nav><a href="/docs/a">A</a><a href="/docs/b">B</a><a href="/blog/x">Blog</a></nav>${body}
@@ -20,6 +20,9 @@ const ROUTES = {
   '/docs/a': ['text/html', page('<main><h1>Trang A</h1><p>Lỗi: <code>&lt;E001&gt;</code> Email không hợp lệ</p></main>')],
   '/docs/b': ['text/html', page('<main><h2>Trang B</h2><p>Nội dung B đủ dài.</p></main>')],
   '/docs/md': ['text/markdown; charset=utf-8', '# Gốc markdown\n\nGiữ nguyên **văn bản**.\n'],
+  '/docs/spec': ['text/markdown; charset=utf-8', [
+    '# Tài liệu', 'Mở đầu', '## 1. Đăng nhập', 'Nhập email.', '### 1.1 Lỗi', 'Sai mật khẩu', '',
+    '![][image1]', '## 2. Thanh toán', 'Trả tiền.', '[image1]: <data:image/png;base64,AAAA>', ''].join('\n')],
   '/docs/alt': ['text/html', page('<main><p>bản html</p></main>', '<link rel="alternate" type="text/markdown" href="/docs/md">')],
   '/docs/spa': ['text/html', '<html><body><div id="root"></div><script src="/app.js"></script></body></html>'],
   '/blog/x': ['text/html', page('<main><p>blog</p></main>')],
@@ -175,11 +178,13 @@ test('isPrivateAddress: loopback, mạng riêng, link-local, IPv6 nội bộ', (
   for (const ip of ['8.8.8.8', '172.32.0.1', '2606:4700::1111']) assert.ok(!isPrivateAddress(ip), ip);
 });
 
-test('redirect cùng origin: đi theo bình thường', async () => {
+test('redirect cùng origin: đi theo; tên file và nguồn theo URL đã yêu cầu (ổn định giữa các lần tải)', async () => {
   const out = tmpOut();
   const r = await run([`${base}/docs/to-a`, '--out', out]);
   assert.strictEqual(r.code, 0);
-  assert.match(fs.readFileSync(path.join(out, 'docs-a.md'), 'utf8'), /Email không hợp lệ/);
+  const md = fs.readFileSync(path.join(out, 'docs-to-a.md'), 'utf8');
+  assert.match(md, /Email không hợp lệ/);
+  assert.match(md, new RegExp(`nguồn: ${base}/docs/to-a `));
 });
 
 test('redirect sang địa chỉ nội bộ khác origin: chặn, exit 2', async () => {
@@ -231,4 +236,48 @@ test('kết nối đứt giữa chừng: báo lỗi, không lưu trang thiếu',
   assert.strictEqual(r.code, 2);
   assert.match(r.stdout, /ngắt giữa chừng/);
   assert.ok(!fs.existsSync(path.join(out, 'docs-cut.md')));
+});
+
+test('normalizeUrl: link Google Doc (/edit, /u/0/) → bản xuất markdown', () => {
+  const want = 'https://docs.google.com/document/d/AbC-1_x/export?format=md';
+  assert.strictEqual(normalizeUrl('https://docs.google.com/document/d/AbC-1_x/edit?tab=t.0#heading=h.1'), want);
+  assert.strictEqual(normalizeUrl('https://docs.google.com/document/u/0/d/AbC-1_x/view'), want);
+});
+
+test('stripEmbeddedImages: bỏ ảnh base64 dạng tham chiếu và inline, giữ ảnh link thường', () => {
+  const md = 'A ![][image1] B ![logo](data:image/png;base64,QQ==) C ![x](https://i.io/x.png)\n\n[image1]: <data:image/png;base64,AAAA>\n';
+  assert.strictEqual(stripEmbeddedImages(md), 'A [ảnh] B [ảnh: logo] C ![x](https://i.io/x.png)\n\n');
+});
+
+test('extractSections: khớp không dấu, lấy cả mục con, dừng ở mục cùng cấp, bỏ qua # trong code', () => {
+  const md = ['# Tài liệu', '## 1. Đăng nhập', 'a', '```sh', '# không phải heading', '```', '### 1.1 Lỗi', 'b', '## 2. Thanh toán', 'c'].join('\n');
+  const r = extractSections(md, ['dang nhap', 'Không có']);
+  assert.strictEqual(r.markdown, ['## 1. Đăng nhập', 'a', '```sh', '# không phải heading', '```', '### 1.1 Lỗi', 'b'].join('\n'));
+  assert.deepStrictEqual(r.missing, ['Không có']);
+  assert.strictEqual(r.headings.length, 4);
+});
+
+test('--section: chỉ ghi mục cần, bỏ ảnh nhúng', async () => {
+  const out = tmpOut();
+  const r = await run([`${base}/docs/spec`, '--out', out, '--section', 'ĐĂNG NHẬP']);
+  assert.strictEqual(r.code, 0);
+  const md = fs.readFileSync(path.join(out, 'docs-spec.md'), 'utf8');
+  assert.match(md, /chỉ lấy mục: ĐĂNG NHẬP/);
+  assert.match(md, /## 1\. Đăng nhập\nNhập email\.\n### 1\.1 Lỗi\nSai mật khẩu\n\n\[ảnh\]\n$/);
+  assert.doesNotMatch(md, /Thanh toán|Mở đầu|base64/);
+});
+
+test('--section không có trong trang: exit 4, in danh sách heading, không ghi file', async () => {
+  const out = tmpOut();
+  const r = await run([`${base}/docs/spec`, '--out', out, '--section', 'Hoàn tiền']);
+  assert.strictEqual(r.code, 4);
+  assert.match(r.stdout, /không thấy mục: Hoàn tiền/);
+  assert.match(r.stdout, /- Tài liệu\n {2}- 1\. Đăng nhập\n {4}- 1\.1 Lỗi\n {2}- 2\. Thanh toán/);
+  assert.ok(!fs.existsSync(path.join(out, 'docs-spec.md')));
+});
+
+test('index.md ghi tham số tải để recheck tải lại đúng phạm vi', async () => {
+  const out = tmpOut();
+  await run([`${base}/docs/spec`, '--out', out, '--section', 'Đăng nhập', '--section', 'Thanh toán']);
+  assert.match(fs.readFileSync(path.join(out, 'index.md'), 'utf8'), /- Tham số: `--depth 0 --section "Đăng nhập" --section "Thanh toán"`/);
 });

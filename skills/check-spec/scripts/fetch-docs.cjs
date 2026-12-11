@@ -2,14 +2,17 @@
 // Tải docs từ link về thư mục local dưới dạng markdown để skill đọc bằng Read/Grep
 // thay vì để nguyên HTML (đỡ token, chép được nguyên văn, diff được giữa hai lần tải).
 //
-//   node fetch-docs.cjs <url> --out <dir> [--depth 0] [--max-pages 30] [--prefix <đường dẫn>]
+//   node fetch-docs.cjs <url> --out <dir> [--section "<tiêu đề>"]... [--depth 0] [--max-pages 30] [--prefix <đường dẫn>]
 //
 // - Ưu tiên bản markdown gốc: gửi Accept text/markdown, theo <link rel="alternate" type="text/markdown">,
-//   đổi link GitHub blob sang raw. Không có thì tự chuyển HTML → markdown (chỉ lấy main/article).
+//   đổi link GitHub blob sang raw, link Google Doc sang bản xuất markdown (bỏ ảnh nhúng base64).
+//   Không có thì tự chuyển HTML → markdown (chỉ lấy main/article).
+// - --section: chỉ giữ mục có heading chứa tiêu đề này (không phân biệt hoa/thường, dấu), gồm cả mục con.
+//   Lặp lại để lấy nhiều mục. Không thấy → không ghi file, in danh sách heading của trang.
 // - --depth N: đi theo link cùng origin, nằm dưới --prefix (mặc định: thư mục của URL đầu), tối đa --max-pages.
 // - Mỗi trang một file .md, đầu file ghi URL nguồn; index.md liệt kê trang, sha256, cảnh báo.
 // Exit: 0 ok · 1 sai tham số / thư mục out không an toàn · 2 không tải được trang đầu ·
-//       3 trang đầu gần như rỗng (render bằng JS) hoặc không phải text.
+//       3 trang đầu gần như rỗng (render bằng JS) hoặc không phải text · 4 trang đầu không có mục --section.
 'use strict';
 
 const crypto = require('node:crypto');
@@ -22,7 +25,8 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 
 const INDEX_MARK = '<!-- dev-kit:fetch-docs -->';
-const MAX_BYTES = 5 * 1024 * 1024;
+// Giới hạn lúc tải. Bản xuất Google Docs có ảnh base64 dễ vượt vài MB; ảnh bị bỏ trước khi lưu.
+const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_PAGES_LIMIT = 200;
 const TIMEOUT_MS = Number(process.env.FETCH_DOCS_TIMEOUT_MS) || 20000; // biến môi trường chỉ để test
 const MAX_REDIRECTS = 5;
@@ -172,7 +176,67 @@ function normalizeUrl(href) {
   u.hash = '';
   const blob = u.hostname === 'github.com' && u.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
   if (blob) return `https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]}`;
+  // Link /edit của Google Doc là cả ứng dụng web (JS rất nặng); bản xuất markdown chỉ có nội dung.
+  const gdoc = u.hostname === 'docs.google.com' && u.pathname.match(/^\/document\/(?:u\/\d+\/)?d\/([\w-]+)/);
+  if (gdoc) return `https://docs.google.com/document/d/${gdoc[1]}/export?format=md`;
   return u.href;
+}
+
+function isGoogleDocExport(url) {
+  const u = new URL(url);
+  return u.hostname === 'docs.google.com' && /\/export$/.test(u.pathname) && u.searchParams.get('format') === 'md';
+}
+
+// ---------- ảnh nhúng, chọn mục ----------
+
+// Bản xuất (vd Google Docs) nhúng ảnh base64 ngay trong markdown: mỗi ảnh vài trăm KB, vô dụng khi đọc spec.
+function stripEmbeddedImages(md) {
+  const refs = new Set();
+  return md
+    .replace(/^[ \t]*\[([^\]\n]+)\]:[ \t]*<?data:[^\n]*\n?/gm, (all, id) => {
+      refs.add(id.toLowerCase());
+      return '';
+    })
+    .replace(/!\[([^\]\n]*)\]\[([^\]\n]+)\]/g, (all, alt, id) => (refs.has(id.toLowerCase()) ? (alt ? `[ảnh: ${alt}]` : '[ảnh]') : all))
+    .replace(/!\[([^\]\n]*)\]\(\s*<?data:[^)]*\)/g, (all, alt) => (alt ? `[ảnh: ${alt}]` : '[ảnh]'))
+    .replace(/\n{3,}/g, '\n\n');
+}
+
+// So tiêu đề không phân biệt hoa/thường, dấu tiếng Việt, ký tự định dạng markdown.
+function normHeading(text) {
+  return text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd')
+    .replace(/[*_`#\\[\]]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function listHeadings(lines) {
+  const heads = [];
+  let fence = false;
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    const m = !fence && line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (m) heads.push({ line: i, level: m[1].length, text: m[2] });
+  });
+  return heads;
+}
+
+// Giữ các mục có heading chứa một trong các tiêu đề cần tìm, mỗi mục kéo tới heading kế tiếp cùng cấp hoặc cao hơn.
+function extractSections(md, queries) {
+  const lines = md.split('\n');
+  const heads = listHeadings(lines);
+  const wanted = queries.map(normHeading);
+  const hit = new Set();
+  const parts = [];
+  let until = -1;
+  heads.forEach((h, k) => {
+    const idx = wanted.findIndex((q) => normHeading(h.text).includes(q));
+    if (idx === -1) return;
+    hit.add(idx);
+    if (h.line < until) return;
+    const next = heads.slice(k + 1).find((n) => n.level <= h.level);
+    until = next ? next.line : lines.length;
+    parts.push(lines.slice(h.line, until).join('\n').trim());
+  });
+  return { markdown: parts.join('\n\n'), missing: queries.filter((q, i) => !hit.has(i)), headings: heads };
 }
 
 function defaultPrefix(startUrl) {
@@ -334,9 +398,12 @@ function looksJsRendered(html, markdown) {
 
 async function loadPage(url, scope) {
   const page = await fetchText(url, scope);
+  if (new URL(page.finalUrl).hostname === 'accounts.google.com') {
+    throw new Error('Google Doc chưa chia sẻ "Bất kỳ ai có đường liên kết": dùng MCP Google Docs hoặc đổi quyền chia sẻ');
+  }
   const warnings = page.truncated ? [`cắt còn ${MAX_BYTES} byte`] : [];
-  if (isMarkdownLike(page.type, page.finalUrl)) {
-    return { ...page, markdown: page.text.trim(), html: null, title: '', source: 'markdown', warnings };
+  if (isMarkdownLike(page.type, page.finalUrl) || (isGoogleDocExport(url) && !/html/.test(page.type))) {
+    return { ...page, markdown: stripEmbeddedImages(page.text).trim(), html: null, title: '', source: 'markdown', warnings };
   }
   if (!/html/.test(page.type)) return { ...page, markdown: '', html: null, title: '', source: 'skip', warnings: [...warnings, `không phải text (${page.type || 'không rõ'})`] };
   const alt = page.text.match(/<link\b[^>]*rel=["']alternate["'][^>]*type=["']text\/(?:x-)?markdown["'][^>]*>/i);
@@ -344,7 +411,7 @@ async function loadPage(url, scope) {
   if (altUrl && new URL(altUrl).origin === new URL(page.finalUrl).origin) {
     try {
       const md = await fetchText(altUrl, scope);
-      return { ...page, markdown: md.text.trim(), html: page.text, title: pageTitle(page.text), source: 'markdown (alternate)', warnings };
+      return { ...page, markdown: stripEmbeddedImages(md.text).trim(), html: page.text, title: pageTitle(page.text), source: 'markdown (alternate)', warnings };
     } catch { /* không lấy được bản markdown → chuyển từ HTML */ }
   }
   const markdown = htmlToMarkdown(page.text, page.finalUrl);
@@ -380,15 +447,24 @@ function cell(text) {
   return String(text || '').replace(/[\r\n]+/g, ' ').replace(/([|[\]()<>\\`])/g, '\\$1');
 }
 
-function writeIndex(dir, startUrl, pages) {
+// Tham số tải, để lần tải lại (recheck) dùng đúng phạm vi cũ.
+function fetchArgs(opts) {
+  const args = [`--depth ${opts.depth}`];
+  if (opts.depth > 0) args.push(`--prefix ${opts.prefix}`, `--max-pages ${opts.maxPages}`);
+  for (const s of opts.sections) args.push(`--section ${JSON.stringify(s)}`);
+  return args.join(' ');
+}
+
+function writeIndex(dir, opts, pages) {
   const files = pages.map((p) => p.file).filter(Boolean);
   const rows = pages.map((p) => `| ${p.file ? `[${p.file}](./${p.file})` : '—'} | ${cell(p.url)} | ${cell(p.title)} | ${p.chars} | ${p.sha} | ${cell(p.warnings.join('; '))} |`);
   const text = [
     INDEX_MARK,
     `<!-- files: ${JSON.stringify(files)} -->`,
-    `# Docs tải từ ${startUrl}`,
+    `# Docs tải từ ${opts.url}`,
     '',
     `- Tải lúc: ${new Date().toISOString()} · Số trang: ${pages.filter((p) => p.file).length}`,
+    `- Tham số: \`${fetchArgs(opts).replace(/`/g, "'")}\``,
     '',
     '| File | URL | Tiêu đề | Ký tự | sha256 | Cảnh báo |',
     '| --- | --- | --- | --- | --- | --- |',
@@ -411,7 +487,7 @@ async function crawl(opts, log) {
     const { url, depth } = queue.shift();
     // Trang con chỉ được nằm trong origin ban đầu, kể cả sau redirect.
     const scope = { origin, sameOriginOnly: depth > 0 };
-    const page = await savePage(url, opts.out, used, scope).catch((err) => ({ url, file: null, chars: 0, sha: '', warnings: [`lỗi: ${err.message}`] }));
+    const page = await savePage(url, { out: opts.out, used, sections: opts.sections }, scope).catch((err) => ({ url, file: null, chars: 0, sha: '', warnings: [`lỗi: ${err.message}`] }));
     pages.push(page);
     log(page);
     if (depth >= opts.depth || !page.html) continue;
@@ -425,12 +501,22 @@ async function crawl(opts, log) {
   return pages;
 }
 
-async function savePage(url, outDir, used, scope) {
+async function savePage(url, ctx, scope) {
   const page = await loadPage(url, scope);
   if (page.source === 'skip') return { ...page, url, file: null, chars: 0, sha: '' };
-  const file = fileNameFor(page.finalUrl, used);
-  const body = `<!-- nguồn: ${page.finalUrl} · dạng: ${page.source} -->\n\n${page.markdown}\n`;
-  fs.writeFileSync(path.join(outDir, file), body);
+  let note = '';
+  if (ctx.sections.length > 0) {
+    const picked = extractSections(page.markdown, ctx.sections);
+    if (picked.missing.length > 0) page.warnings.push(`không thấy mục: ${picked.missing.join(', ')}`);
+    if (!picked.markdown) return { ...page, url, file: null, chars: 0, sha: '', headings: picked.headings };
+    page.markdown = picked.markdown;
+    note = ` · chỉ lấy mục: ${ctx.sections.join(', ')}`;
+  }
+  // Đặt tên và ghi nguồn theo URL đã yêu cầu, không theo URL sau redirect: Google Docs redirect sang link
+  // tạm đổi mỗi lần tải, tên file đổi theo thì recheck không diff được với bản chụp.
+  const file = fileNameFor(url, ctx.used);
+  const body = `<!-- nguồn: ${url} · dạng: ${page.source}${note.replace(/--/g, '- -')} -->\n\n${page.markdown}\n`;
+  fs.writeFileSync(path.join(ctx.out, file), body);
   const sha = crypto.createHash('sha256').update(page.markdown).digest('hex').slice(0, 12);
   return { ...page, url, file, chars: page.markdown.length, sha };
 }
@@ -438,10 +524,11 @@ async function savePage(url, outDir, used, scope) {
 // ---------- CLI ----------
 
 function parseArgs(argv) {
-  const opts = { url: null, out: null, depth: 0, maxPages: 30, prefix: null };
+  const opts = { url: null, out: null, depth: 0, maxPages: 30, prefix: null, sections: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--out') opts.out = argv[++i];
+    else if (a === '--section') opts.sections.push(argv[++i]);
     else if (a === '--depth') opts.depth = Number(argv[++i]);
     else if (a === '--max-pages') opts.maxPages = Number(argv[++i]);
     else if (a === '--prefix') opts.prefix = argv[++i];
@@ -450,6 +537,7 @@ function parseArgs(argv) {
   }
   if (!opts.url || !/^https?:\/\//i.test(opts.url)) throw new Error('cần URL http(s)');
   if (!opts.out) throw new Error('cần --out <thư mục>');
+  if (opts.sections.some((s) => !s || !normHeading(s))) throw new Error('--section cần tiêu đề mục');
   if (!Number.isInteger(opts.depth) || opts.depth < 0) throw new Error('--depth phải là số nguyên ≥ 0');
   if (!Number.isInteger(opts.maxPages) || opts.maxPages < 1 || opts.maxPages > MAX_PAGES_LIMIT) {
     throw new Error(`--max-pages phải trong khoảng 1–${MAX_PAGES_LIMIT}`);
@@ -462,6 +550,13 @@ function logPage(p) {
   const size = p.file ? `${p.chars} ký tự (~${Math.ceil(p.chars / 4)} token)` : 'bỏ qua';
   const warn = p.warnings.length ? ` ⚠ ${p.warnings.join('; ')}` : '';
   process.stdout.write(`${p.file || '-'}\t${size}\t${p.url}${warn}\n`);
+  if (!p.headings) return;
+  // Không thấy mục cần lấy: in mục lục để chọn lại tiêu đề, không phải đọc cả trang.
+  process.stdout.write(p.headings.length ? 'Các heading trong trang:\n' : 'Trang không có heading markdown nào.\n');
+  for (const h of p.headings.slice(0, 150)) {
+    process.stdout.write(`${'  '.repeat(h.level - 1)}- ${h.text.replace(/^[*_]+|[*_]+$/g, '')}\n`);
+  }
+  if (p.headings.length > 150) process.stdout.write(`… còn ${p.headings.length - 150} heading\n`);
 }
 
 async function main(argv) {
@@ -470,17 +565,18 @@ async function main(argv) {
     opts = parseArgs(argv);
     prepareOutDir(opts.out);
   } catch (err) {
-    process.stderr.write(`fetch-docs: ${err.message}\nDùng: node fetch-docs.cjs <url> --out <dir> [--depth N] [--max-pages N] [--prefix /docs/]\n`);
+    process.stderr.write(`fetch-docs: ${err.message}\nDùng: node fetch-docs.cjs <url> --out <dir> [--section "<tiêu đề>"]... [--depth N] [--max-pages N] [--prefix /docs/]\n`);
     return 1;
   }
   const pages = await crawl(opts, logPage);
-  writeIndex(opts.out, opts.url, pages);
+  writeIndex(opts.out, opts, pages);
   process.stdout.write(`index: ${path.join(opts.out, 'index.md')}\n`);
   const first = pages[0];
+  if (!first.file && first.headings) return 4;
   if (!first.file) return first.warnings.some((w) => w.startsWith('lỗi')) ? 2 : 3;
   return first.warnings.some((w) => w.includes('render bằng JS')) ? 3 : 0;
 }
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 
-module.exports = { isPrivateAddress, htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, defaultPrefix, parseArgs, main };
+module.exports = { isPrivateAddress, stripEmbeddedImages, extractSections, htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, defaultPrefix, parseArgs, main };
