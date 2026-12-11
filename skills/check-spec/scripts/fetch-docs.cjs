@@ -24,7 +24,7 @@ const zlib = require('node:zlib');
 const INDEX_MARK = '<!-- dev-kit:fetch-docs -->';
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_PAGES_LIMIT = 200;
-const TIMEOUT_MS = 20000;
+const TIMEOUT_MS = Number(process.env.FETCH_DOCS_TIMEOUT_MS) || 20000; // biến môi trường chỉ để test
 const MAX_REDIRECTS = 5;
 const FILE_NAME = /^[a-z0-9-]+\.md$/;
 const THIN_CHARS = 200;
@@ -261,29 +261,46 @@ function decodeBody(buf, encoding) {
   return buf;
 }
 
+// Body đã nhận đủ ('end'), hoặc bị cắt vì vượt MAX_BYTES (chỉ chấp nhận khi không nén:
+// body nén bị cắt thì không giải nén được). Kết nối đứt giữa chừng → lỗi, không coi là trang đầy đủ.
+function finishBody(res, chunks, state) {
+  const encoding = res.headers['content-encoding'];
+  if (state.overflow && encoding && encoding !== 'identity') throw new Error(`trang nén lớn hơn ${MAX_BYTES} byte`);
+  if (!state.ended && !state.overflow) throw new Error('kết nối bị ngắt giữa chừng');
+  return { status: res.statusCode, headers: res.headers, body: decodeBody(Buffer.concat(chunks), encoding) };
+}
+
+function readBody(res, resolve, reject) {
+  const chunks = [];
+  const state = { size: 0, ended: false, overflow: false };
+  res.on('data', (chunk) => {
+    const room = MAX_BYTES + 1 - state.size;
+    chunks.push(chunk.length > room ? chunk.subarray(0, room) : chunk);
+    state.size += Math.min(chunk.length, room);
+    if (state.size > MAX_BYTES) {
+      state.overflow = true;
+      res.destroy();
+    }
+  });
+  res.on('end', () => { state.ended = true; });
+  res.on('error', () => { /* bị huỷ / đứt: 'close' báo lỗi qua finishBody */ });
+  res.on('close', () => {
+    try {
+      resolve(finishBody(res, chunks, state));
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
 function request(url, policy) {
   const mod = url.startsWith('https:') ? https : http;
   const headers = { accept: ACCEPT, 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'dev-kit-fetch-docs/1.0' };
+  // Hạn tổng cho cả request (timeout của http chỉ tính lúc kết nối im lặng: server nhỏ giọt từng byte vẫn lọt).
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   return new Promise((resolve, reject) => {
-    const req = mod.get(url, { headers, timeout: TIMEOUT_MS, ...(policy.trusted ? {} : { lookup: guardedLookup }) }, (res) => {
-      const chunks = [];
-      let size = 0;
-      res.on('data', (chunk) => {
-        size += chunk.length;
-        if (size <= MAX_BYTES + 1) chunks.push(chunk);
-        else res.destroy();
-      });
-      res.on('close', () => {
-        try {
-          resolve({ status: res.statusCode, headers: res.headers, body: decodeBody(Buffer.concat(chunks), res.headers['content-encoding']) });
-        } catch (err) {
-          reject(err);
-        }
-      });
-      res.on('error', reject);
-    });
-    req.on('timeout', () => req.destroy(new Error('quá thời gian chờ')));
-    req.on('error', reject);
+    const req = mod.get(url, { headers, signal, ...(policy.trusted ? {} : { lookup: guardedLookup }) }, (res) => readBody(res, resolve, reject));
+    req.on('error', (err) => reject(signal.aborted ? new Error(`quá ${TIMEOUT_MS / 1000}s`) : err));
   });
 }
 

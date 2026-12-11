@@ -40,6 +40,17 @@ let base;
 
 before(async () => {
   server = http.createServer((req, res) => {
+    if (req.url === '/docs/drip') {
+      // Nhỏ giọt từng byte: kết nối không bao giờ im lặng đủ lâu để dính timeout kiểu idle.
+      res.writeHead(200, { 'content-type': 'text/markdown' });
+      const timer = setInterval(() => res.write('a'), 50);
+      return res.on('close', () => clearInterval(timer));
+    }
+    if (req.url === '/docs/cut') {
+      res.writeHead(200, { 'content-type': 'text/markdown', 'content-length': '1000' });
+      res.write('# Mới được một nửa');
+      return setTimeout(() => res.socket.destroy(), 50);
+    }
     if (DYNAMIC[req.url]) {
       const [status, headers, body] = DYNAMIC[req.url]();
       return res.writeHead(status, headers).end(body);
@@ -58,9 +69,9 @@ function tmpOut() {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fd-')), 'out');
 }
 
-function run(args) {
+function run(args, env = {}) {
   return new Promise((resolve) => {
-    execFile('node', [SCRIPT, ...args], { encoding: 'utf8' }, (err, stdout, stderr) => {
+    execFile('node', [SCRIPT, ...args], { encoding: 'utf8', env: { ...process.env, ...env } }, (err, stdout, stderr) => {
       resolve({ code: err ? err.code : 0, stdout, stderr });
     });
   });
@@ -204,4 +215,20 @@ test('response nén gzip: giải nén', async () => {
   const out = tmpOut();
   assert.strictEqual((await run([`${base}/docs/gzip`, '--out', out])).code, 0);
   assert.match(fs.readFileSync(path.join(out, 'docs-gzip.md'), 'utf8'), /# Nén gzip/);
+});
+
+test('server nhỏ giọt từng byte: dừng theo hạn tổng, exit 2', async () => {
+  const started = Date.now();
+  const r = await run([`${base}/docs/drip`, '--out', tmpOut()], { FETCH_DOCS_TIMEOUT_MS: '500' });
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stdout, /quá 0\.5s/);
+  assert.ok(Date.now() - started < 5000);
+});
+
+test('kết nối đứt giữa chừng: báo lỗi, không lưu trang thiếu', async () => {
+  const out = tmpOut();
+  const r = await run([`${base}/docs/cut`, '--out', out]);
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stdout, /ngắt giữa chừng/);
+  assert.ok(!fs.existsSync(path.join(out, 'docs-cut.md')));
 });
