@@ -128,7 +128,7 @@ Không nói "xong", "pass" cho phần nào chưa có lệnh hoặc báo cáo sub
 - Không tìm thấy agent type (plugin chưa nạp agent) → dùng `general-purpose`, đầu prompt dán nguyên phần thân của `<skill>/../../agents/<tên>.md` (bỏ frontmatter), dặn rõ phần "Được và không được" vì tool không bị giới hạn.
 - Prompt chỉ chứa input mà agent đó cần (ghi ở mục "Input" trong file agent). Không dán tóm tắt của mình về code, không giải thích vì sao code viết vậy: điều đó làm mất tính độc lập.
 - Báo cáo thiếu dòng trạng thái cuối (`TEST CHẤP NHẬN`, `REVIEW:`, `QA:`) → gọi lại một lần. Vẫn thiếu → tự làm bước đó theo skill tương ứng, ghi rõ trong báo cáo là **tự làm, không độc lập**.
-- Sau mỗi subagent: `git status` để chắc nó không sửa file ngoài quyền (reviewer: không file nào; QA: chỉ spec-check; tester: chỉ file test). Có → hoàn tác đúng phần đó và ghi vào báo cáo.
+- Sau mỗi subagent: `git status` để chắc nó không sửa file ngoài quyền (reviewer: không file nào; QA: chỉ spec-check; tester: chỉ file test). File trong `.dev-kit/` bị git bỏ qua nên không hiện trong `git status`: so thời gian sửa (`ls -lt .dev-kit/*/`). Có → hoàn tác đúng phần đó và ghi vào báo cáo.
 
 ## Ngụy biện thường gặp
 | Ý nghĩ | Thực tế |

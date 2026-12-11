@@ -1,6 +1,6 @@
 ---
 name: write-plan
-description: Viết implementation plan từ design doc hoặc file spec-check — chia task nhỏ, mỗi task có file cần sửa, các bước dạng checkbox, lệnh verify và kết quả mong đợi, không có bước commit; mặc định TDD (test fail trước), thêm --skip-test khi task không cần hoặc không muốn viết file test (verify bằng lint/typecheck/test đang có + bước kiểm tra tay). Lưu vào docs/plans/. Không code. Dùng khi user nói "viết plan", "lập kế hoạch", "chia task", sau khi design doc được duyệt, hoặc spec-check đã chốt cho task lớn. Bước tiếp là dev-kit:execute-plan.
+description: Viết implementation plan từ design doc hoặc file spec-check — chia task nhỏ, mỗi task có file cần sửa, các bước dạng checkbox, lệnh verify và kết quả mong đợi, không có bước commit; mặc định TDD (test fail trước), thêm --skip-test khi task không cần hoặc không muốn viết file test (verify bằng lint/typecheck/test đang có + bước kiểm tra tay). Lưu vào .dev-kit/plans/. Không code. Dùng khi user nói "viết plan", "lập kế hoạch", "chia task", sau khi design doc được duyệt, hoặc spec-check đã chốt cho task lớn. Bước tiếp là dev-kit:execute-plan.
 argument-hint: "<design doc / file spec-check / yêu cầu> [--skip-test]"
 ---
 
@@ -8,10 +8,10 @@ argument-hint: "<design doc / file spec-check / yêu cầu> [--skip-test]"
 
 Viết plan cho một dev chưa từng thấy codebase và spec này. Họ viết code tốt bằng ngôn ngữ của project khi biết đúng interface và đúng test, và sẽ tự chọn hợp lý ở chỗ plan để ngỏ. Điều họ **không thể biết** là những gì đã được quyết: file nào, tên và chữ ký hàm nào, giá trị nào từ spec, test nào chứng minh mỗi task. Ghi đúng những điều đó. Nguyên tắc: DRY, YAGNI; TDD trừ khi `--skip-test`. **Không thêm bước commit** vào task: `dev-kit:execute-plan` không tự commit, user tự commit sau khi review.
 
-Output: `docs/plans/YYYY-MM-DD-<slug>.md` (repo có quy ước khác → theo repo). Không code trong skill này.
+Output: `.dev-kit/plans/YYYY-MM-DD-<slug>.md` (CLAUDE.md chỉ định nơi khác → theo CLAUDE.md). Tạo `.dev-kit/` lần đầu → tạo luôn `.dev-kit/.gitignore` chứa `*` (file sinh ra không lên git). Không code trong skill này.
 
 ## 1. Input
-- `$ARGUMENTS`: design doc (`docs/specs/*-design.md`), file spec-check, hoặc mô tả yêu cầu; cờ `--skip-test`.
+- `$ARGUMENTS`: design doc (`.dev-kit/specs/*-design.md`), file spec-check, hoặc mô tả yêu cầu; cờ `--skip-test`.
 - Đọc nguồn đó **và** mọi thứ nó trỏ tới (spec-check, spec gốc). Design doc là nguồn đúng cho cách làm; spec-check là nguồn đúng cho yêu cầu.
 - Chỉ có mô tả ngắn, còn phải chọn cách làm → đề xuất chạy `dev-kit:brainstorm` trước. Mô tả đủ rõ, một cách làm hợp lý → viết plan luôn.
 - Đọc CLAUDE.md, `docs/code-standards.md`, `.claude/verify.json` (lệnh verify), quy ước test của repo (thư mục, tên file, framework).

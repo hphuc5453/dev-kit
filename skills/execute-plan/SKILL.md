@@ -1,6 +1,6 @@
 ---
 name: execute-plan
-description: Triển khai một plan (docs/plans/*.md) tuần tự trong phiên hiện tại — làm từng task theo đúng thứ tự bước, TDD hoặc skip-test theo dòng "Chế độ test" của plan, chạy và đọc output mọi lệnh verify, tick checkbox trong file plan, không tự commit (để user tự commit khi xong), ghi lại quyết định khi plan sai, tự review toàn branch ở cuối. Dùng khi user nói "chạy plan", "làm theo plan", "execute plan", "triển khai plan", hoặc sau khi dev-kit:write-plan được duyệt.
+description: Triển khai một plan (.dev-kit/plans/*.md) tuần tự trong phiên hiện tại — làm từng task theo đúng thứ tự bước, TDD hoặc skip-test theo dòng "Chế độ test" của plan, chạy và đọc output mọi lệnh verify, tick checkbox trong file plan, không tự commit (để user tự commit khi xong), ghi lại quyết định khi plan sai, tự review toàn branch ở cuối. Dùng khi user nói "chạy plan", "làm theo plan", "execute plan", "triển khai plan", hoặc sau khi dev-kit:write-plan được duyệt.
 argument-hint: "<đường dẫn plan>"
 ---
 

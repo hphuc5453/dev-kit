@@ -14,9 +14,9 @@ Output: mục `## Kết quả recheck <YYYY-MM-DD>` thêm vào cuối file spec-
 
 ## 1. Tìm nguồn yêu cầu
 - Có đường dẫn `*-spec-check.md` → dùng file đó.
-- Có file spec → tìm spec-check cùng thư mục (`<slug>-spec-check.md`), rồi tới `docs/spec-checks/`. Gặp nhiều file → hỏi user chọn.
-- Có link docs → tìm spec-check có dòng Nguồn trùng link trong `docs/spec-checks/`.
-- Chỉ có nội dung task, không đường dẫn → tìm trong `docs/spec-checks/` theo Goal; không thấy thì dùng nội dung đó.
+- Có file spec → tìm spec-check có dòng Nguồn trùng file đó trong `.dev-kit/spec-checks/`; không thấy thì tìm ở vị trí cũ (cùng thư mục spec, `docs/spec-checks/`). Gặp nhiều file → hỏi user chọn.
+- Có link docs → tìm spec-check có dòng Nguồn trùng link trong `.dev-kit/spec-checks/`.
+- Chỉ có nội dung task, không đường dẫn → tìm trong `.dev-kit/spec-checks/` theo Goal; không thấy thì dùng nội dung đó.
 - **Chưa có spec-check** → trích yêu cầu như `dev-kit:check-spec` mục 2 (cấp ID `R1`, `R2`..., chép text nguyên văn), tạo file spec-check theo đường dẫn của check-spec, ghi chú đầu file "Chưa qua check-spec: yêu cầu trích trực tiếp lúc recheck", rồi chấm.
 - Không có gì để đối chiếu → hỏi user rồi dừng.
 - Spec-check có nguồn là link → làm mục "Docs đã đổi chưa" trước khi chấm.
@@ -32,7 +32,7 @@ Docs online có thể đã đổi sau lúc check-spec; chấm theo bản cũ là
 ## 2. Xác định phần code cần chấm
 - Đọc CLAUDE.md / code-standards của repo.
 - `git diff <main>...HEAD --stat` + working tree: danh sách file đã đổi.
-- Đọc plan của task nếu có (`docs/plans/`, theo link trong spec-check hoặc tên slug) để biết task nào làm yêu cầu nào.
+- Đọc plan của task nếu có (`.dev-kit/plans/`, theo link trong spec-check hoặc tên slug) để biết task nào làm yêu cầu nào.
 - Mỗi yêu cầu: Grep theo từ khoá (route, field, mã lỗi, text UI), đọc code liên quan cả trong lẫn ngoài diff (yêu cầu có thể đã có sẵn từ trước).
 
 ## 3. Chấm từng yêu cầu
