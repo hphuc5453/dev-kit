@@ -101,4 +101,16 @@ function relatedOutput(output, command, files, root) {
   return kept.join('\n');
 }
 
-module.exports = { normalizeCommand, isScoped, selectFiles, unverifiedFiles, expandCommand, relatedOutput };
+// File được nhắc tới trong output lỗi; output không nhắc file nào → trả lại cả danh sách.
+function mentionedFiles(output, command, files, root) {
+  const lines = output.replace(ANSI, '').split(/\r?\n/).filter((line) => !PASS_LINE.test(line));
+  const mentioned = files.filter((file) => {
+    const matches = fileMatcher(command, [file], root);
+    return lines.some(matches);
+  });
+  return mentioned.length > 0 ? mentioned : files;
+}
+
+module.exports = {
+  normalizeCommand, isScoped, selectFiles, unverifiedFiles, expandCommand, relatedOutput, mentionedFiles,
+};

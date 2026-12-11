@@ -7,6 +7,8 @@
 //             chạy các lệnh trong <repo>/.claude/verify.json. Chỉ lỗi ở file đã thay đổi
 //             (chưa commit, gồm file untracked; trừ file sửa dở từ trước khi bật gate mà không đổi thêm)
 //             → exit 2 để Claude sửa tiếp; lỗi ở file khác chỉ báo cho user, không chặn. Cách giới hạn phạm vi: xem verify-scope.cjs.
+//   skip:     (Claude tự chạy khi user bảo bỏ qua lỗi) `node verify-gate.cjs skip <session_id> [file...]`:
+//             chấp nhận lỗi hiện tại; file lỗi không bị kiểm tra lại tới khi bị sửa tiếp → không lặp tới maxAttempts.
 // Repo không có .claude/verify.json → không làm gì. Tắt tạm: DEV_KIT_VERIFY=off.
 'use strict';
 
@@ -16,7 +18,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  normalizeCommand, isScoped, selectFiles, unverifiedFiles, expandCommand, relatedOutput,
+  normalizeCommand, isScoped, selectFiles, unverifiedFiles, expandCommand, relatedOutput, mentionedFiles,
 } = require('./verify-scope.cjs');
 const { gateChange } = require('./verify-trigger.cjs');
 
@@ -112,8 +114,7 @@ function fingerprint(root) {
 }
 
 function stateFile(sessionId) {
-  const safe = String(sessionId || 'default').replace(/[^\w-]/g, '_');
-  return path.join(STATE_DIR, `${safe}.json`);
+  return path.join(STATE_DIR, `${safeSessionId(sessionId)}.json`);
 }
 
 function loadState(sessionId) {
@@ -155,9 +156,10 @@ function checkCommand(command, changed, root, timeoutSec) {
   for (const line of expandCommand(command, files)) {
     const result = runCommand(line, path.join(root, command.cwd), timeoutSec);
     if (result.ok) continue;
-    if (isScoped(command)) return { failed: command.run, files, output: result.output, related: true };
-    const output = relatedOutput(result.output, command, files, root);
-    return { failed: command.run, files, output, related: output !== '' };
+    const scoped = isScoped(command);
+    const output = scoped ? result.output : relatedOutput(result.output, command, files, root);
+    const errorFiles = mentionedFiles(output, command, files, root);
+    return { failed: command.run, files, errorFiles, output, related: scoped || output !== '' };
   }
   return null;
 }
@@ -180,7 +182,16 @@ function formatFiles(files) {
   return listed.join('\n');
 }
 
-function blockStop(failure, attempt, maxAttempts) {
+function safeSessionId(sessionId) {
+  return String(sessionId || 'default').replace(/[^\w-]/g, '_');
+}
+
+function skipCommand(sessionId) {
+  // Dấu "/" chạy được cả ở bash lẫn PowerShell/cmd.
+  return `node "${__filename.replace(/\\/g, '/')}" skip ${safeSessionId(sessionId)}`;
+}
+
+function blockStop(failure, attempt, maxAttempts, sessionId) {
   process.stderr.write(
     `[dev-kit verify-gate] Lệnh verify fail (lần ${attempt}/${maxAttempts}): \`${failure.failed}\`\n` +
       `File đã thay đổi trong phạm vi kiểm tra:\n${formatFiles(failure.files)}\n\n` +
@@ -188,7 +199,10 @@ function blockStop(failure, attempt, maxAttempts) {
       '(vd user đang sửa song song) thì để nguyên và báo user. ' +
       'KHÔNG sửa file khác để verify pass: đó có thể là phần của người khác. ' +
       'Nếu lỗi nằm ở file khác: do thay đổi của bạn gây ra thì sửa lại thay đổi đó; có sẵn từ trước thì để nguyên và báo user. ' +
-      'Không tắt rule, không thêm eslint-disable/noqa để lách; nếu thật sự không sửa được, giải thích lý do cho user.\n\n' +
+      'Không tắt rule, không thêm eslint-disable/noqa để lách; nếu thật sự không sửa được, giải thích lý do cho user.\n' +
+      'Nếu user ĐÃ bảo bỏ qua/skip các lỗi này (vd lỗi có sẵn ở file cũ): KHÔNG sửa, KHÔNG thử lại; ' +
+      `chạy \`${skipCommand(sessionId)}\` rồi dừng và báo user các lỗi đã bỏ qua. ` +
+      'Không tự skip khi user chưa nói.\n\n' +
       `${tail(failure.output)}\n`,
   );
   process.exit(2);
@@ -260,13 +274,35 @@ function handleStop(input, root, cfg) {
     saveState(input.session_id, { ...state, failCount: 0 });
     giveUp(failure, cfg.maxAttempts, notes);
   }
-  saveState(input.session_id, { ...state, failCount: attempt });
-  blockStop(failure, attempt, cfg.maxAttempts);
+  saveState(input.session_id, { ...state, failCount: attempt, lastFailure: failure.errorFiles });
+  blockStop(failure, attempt, cfg.maxAttempts, input.session_id);
+}
+
+// User bảo bỏ qua lỗi: coi file lỗi như file sửa dở từ trước (changedSince bỏ qua tới khi bị sửa tiếp)
+// và chấp nhận trạng thái hiện tại như một lần pass.
+function handleSkip(sessionId, files, root) {
+  const state = loadState(sessionId);
+  const skipped = files.length > 0 ? files : state.lastFailure || [];
+  const accepted = new Map(state.dirtyFiles || []);
+  for (const file of skipped) accepted.set(file, fileHash(path.join(root, file)));
+  saveState(sessionId, {
+    ...state, dirtyFiles: [...accepted], lastPass: fingerprint(root), failCount: 0, lastFailure: [],
+  });
+  process.stdout.write(
+    `[dev-kit verify-gate] Đã bỏ qua lỗi ở:\n${formatFiles(skipped)}\n` +
+      'Các file này không bị kiểm tra lại cho tới khi bị sửa tiếp.\n',
+  );
 }
 
 function main() {
   if (process.env.DEV_KIT_VERIFY === 'off') return;
   const mode = process.argv[2];
+  // skip do Claude chạy tay: không có JSON qua stdin, đọc stdin có thể bị treo.
+  if (mode === 'skip') {
+    const root = findRepoRoot(process.cwd());
+    if (root) handleSkip(process.argv[3], process.argv.slice(4), root);
+    return;
+  }
   const input = readStdinJson();
   const root = findRepoRoot(input.cwd || process.cwd());
   if (!root) return;

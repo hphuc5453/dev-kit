@@ -83,6 +83,7 @@ Cập nhật sau khi sửa dev-kit: `/plugin marketplace update dev-kit` rồi k
 - Lúc gọi skill ghi baseline working tree. Khi Claude định dừng: nếu code **không đổi** so với baseline hoặc so với lần pass gần nhất → bỏ qua; ngược lại chạy lần lượt các lệnh.
 - **Chỉ chặn vì file đã thay đổi** (chưa commit, gồm file mới; không tính file sửa dở từ trước khi gọi skill mà không đổi thêm): `{files}` được thay bằng danh sách file đó; lệnh không có `{files}` vẫn chạy cả repo nhưng chỉ chặn khi output báo lỗi ở file đã đổi. Lỗi ở file khác chỉ báo cho bạn, và Claude được dặn không sửa file khác. Chi tiết: [USAGE §12](docs/USAGE.md#12-hook-verify-gate).
 - Fail quá `maxAttempts` lần liên tiếp → cho dừng và báo user (tránh lặp vô hạn).
+- Bạn đã bảo Claude **bỏ qua/skip** lỗi (vd lỗi lint có sẵn ở file cũ) → ở lần chặn đầu tiên Claude chạy lệnh `skip` mà hook in kèm rồi dừng luôn, không lặp tới `maxAttempts`. File đã skip không bị kiểm tra lại tới khi bị sửa tiếp.
 - Tắt tạm: env `DEV_KIT_VERIFY=off`.
 
 ## Ngưỡng độ phức tạp (mọi stack)

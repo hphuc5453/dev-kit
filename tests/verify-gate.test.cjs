@@ -142,3 +142,53 @@ test('file sửa dở từ trước nhưng bị sửa thêm sau khi gọi skill 
     assert.ok(res.stderr.includes(`- ${file}`), file);
   }
 });
+
+function skip(dir, sessionId, files = []) {
+  return spawnSync('node', [SCRIPT, 'skip', sessionId, ...files], { cwd: dir, encoding: 'utf8' });
+}
+
+test('verify fail → thông báo có lệnh skip kèm session id', () => {
+  const dir = makeRepo([FAIL]);
+  const sid = uid();
+  startGated(dir, sid);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'changed\n');
+  const res = hook('stop', dir, sid);
+  assert.strictEqual(res.status, 2);
+  assert.ok(res.stderr.includes(`skip ${sid}`));
+});
+
+test('user bảo skip → dừng ngay, không lặp tới maxAttempts; file lỗi sửa tiếp thì kiểm tra lại', () => {
+  const dir = makeRepo([FAIL]);
+  const sid = uid();
+  startGated(dir, sid);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'changed\n');
+  assert.strictEqual(hook('stop', dir, sid).status, 2);
+  const res = skip(dir, sid);
+  assert.strictEqual(res.status, 0);
+  assert.match(res.stdout, /- a\.txt/);
+  assert.strictEqual(hook('stop', dir, sid).status, 0);
+
+  // Sửa file khác: a.txt đã skip không làm chặn lại.
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'new\n');
+  assert.strictEqual(hook('stop', dir, sid).status, 0);
+
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'changed again\n');
+  assert.strictEqual(hook('stop', dir, sid).status, 2);
+});
+
+test('skip chỉ bỏ qua file có lỗi, file lỗi khác vẫn bị chặn', () => {
+  const dir = makeRepoWithDirtyFiles();
+  const sid = uid();
+  startGated(dir, sid);
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'BAD\n');
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'ok\n');
+  assert.strictEqual(hook('stop', dir, sid).status, 2);
+  skip(dir, sid);
+  assert.strictEqual(hook('stop', dir, sid).status, 0);
+
+  fs.writeFileSync(path.join(dir, 'b.txt'), 'BAD\n');
+  const res = hook('stop', dir, sid);
+  assert.strictEqual(res.status, 2);
+  assert.match(res.stderr, /- b\.txt/);
+  assert.doesNotMatch(res.stderr, /- a\.txt/);
+});

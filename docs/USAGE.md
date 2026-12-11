@@ -492,6 +492,8 @@ Mỗi lần Claude định kết thúc lượt
         ├─ tất cả pass → ghi nhận trạng thái này, cho dừng
         ├─ chỉ có lỗi ngoài file đã thay đổi → cho dừng, hiện cảnh báo cho bạn (một lần cho mỗi trạng thái)
         ├─ lỗi ở file đã thay đổi, chưa quá maxAttempts → chặn dừng, gửi lỗi cho Claude sửa tiếp
+        │     (bạn đã bảo skip lỗi đó → Claude chạy lệnh skip hook in kèm rồi dừng, không thử lại;
+        │      file lỗi không bị kiểm tra lại tới khi bị sửa tiếp)
         └─ quá maxAttempts lần liên tiếp → cho dừng và hiện thông báo để bạn tự xem
 ```
 
