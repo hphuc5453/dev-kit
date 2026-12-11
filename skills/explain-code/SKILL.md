@@ -29,7 +29,7 @@ Nguyên tắc:
 ## 3. Tìm lý do (có bằng chứng)
 Tìm ở các nguồn sau, ghi lại nguồn nào nói gì:
 - **Git**: `git blame -L <dòng> <file>` → `git show <commit>` (message, các file đổi cùng lúc); `git log -L` hoặc `git log -S '<chuỗi>'` để xem dòng đó được thêm/đổi khi nào, vì sao. Commit nhắc PR/ticket → `gh pr view <số>` nếu có `gh`.
-- **Tài liệu của task**: `docs/plans/*.md` (mục "Quyết định khi triển khai"), `docs/specs/*-design.md`, file spec-check (yêu cầu `R…` nào đòi hỏi hành vi này), `docs/tech-debt.md`.
+- **Tài liệu của task**: `.dev-kit/plans/*.md` (mục "Quyết định khi triển khai"), `.dev-kit/specs/*-design.md`, file spec-check (yêu cầu `R…` nào đòi hỏi hành vi này), `docs/tech-debt.md`.
 - **Ràng buộc của repo**: CLAUDE.md, code-standards, rule lint, ngưỡng độ phức tạp (vd hàm bị tách nhỏ chỉ để qua ngưỡng 50 dòng), pattern đang dùng ở module tương tự.
 - **Comment và test** quanh đoạn code.
 - **Ràng buộc kỹ thuật thật**: kiểu dữ liệu, giới hạn thư viện, yêu cầu bảo mật, hiệu năng, tương thích ngược, race condition.

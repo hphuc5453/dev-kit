@@ -1,0 +1,143 @@
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const { execFile } = require('node:child_process');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+
+const SCRIPT = path.join(__dirname, '..', 'skills', 'check-spec', 'scripts', 'fetch-docs.cjs');
+const { htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, parseArgs } = require(SCRIPT);
+
+const page = (body, head = '') => `<!doctype html><html><head><title>T</title>${head}</head><body>
+<nav><a href="/docs/a">A</a><a href="/docs/b">B</a><a href="/blog/x">Blog</a></nav>${body}
+<footer>© footer</footer><script>window.x=1</script></body></html>`;
+
+const ROUTES = {
+  '/docs/a': ['text/html', page('<main><h1>Trang A</h1><p>Lỗi: <code>&lt;E001&gt;</code> Email không hợp lệ</p></main>')],
+  '/docs/b': ['text/html', page('<main><h2>Trang B</h2><p>Nội dung B đủ dài.</p></main>')],
+  '/docs/md': ['text/markdown; charset=utf-8', '# Gốc markdown\n\nGiữ nguyên **văn bản**.\n'],
+  '/docs/alt': ['text/html', page('<main><p>bản html</p></main>', '<link rel="alternate" type="text/markdown" href="/docs/md">')],
+  '/docs/spa': ['text/html', '<html><body><div id="root"></div><script src="/app.js"></script></body></html>'],
+  '/blog/x': ['text/html', page('<main><p>blog</p></main>')],
+};
+
+let server;
+let base;
+
+before(async () => {
+  server = http.createServer((req, res) => {
+    const route = ROUTES[req.url];
+    if (!route) return res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': route[0] }).end(route[1]);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => server.close());
+
+function tmpOut() {
+  return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fd-')), 'out');
+}
+
+function run(args) {
+  return new Promise((resolve) => {
+    execFile('node', [SCRIPT, ...args], { encoding: 'utf8' }, (err, stdout, stderr) => {
+      resolve({ code: err ? err.code : 0, stdout, stderr });
+    });
+  });
+}
+
+test('htmlToMarkdown: lấy main, bỏ nav/footer/script, giữ heading, code, link, bảng', () => {
+  const html = page(`<main><h1>Tiêu  đề</h1><p>Đoạn <strong>đậm</strong> và
+    <a href="/x">link</a> &amp; <code>&lt;div&gt;</code></p>
+    <pre><code class="language-js">if (a) {
+  b();
+}</code></pre>
+    <ul><li>một</li><li>hai</li></ul>
+    <table><tr><th>Mã</th><th>Text</th></tr><tr><td>E1</td><td>Sai | mật khẩu</td></tr></table></main>`);
+  const md = htmlToMarkdown(html, 'https://d.io/docs/');
+  assert.match(md, /^# Tiêu đề/);
+  assert.match(md, /Đoạn \*\*đậm\*\* và \[link\]\(https:\/\/d\.io\/x\) & `<div>`/);
+  assert.match(md, /```js\nif \(a\) \{\n  b\(\);\n\}\n```/);
+  assert.match(md, /- một\n- hai/);
+  assert.match(md, /\| Mã \| Text \|\n\| --- \| --- \|\n\| E1 \| Sai \\\| mật khẩu \|/);
+  assert.doesNotMatch(md, /footer|window\.x|Blog/);
+});
+
+test('htmlToMarkdown: không có main thì lấy body, bỏ header', () => {
+  const md = htmlToMarkdown('<body><header>logo</header><p>nội dung</p></body>', 'https://d.io/');
+  assert.strictEqual(md, 'nội dung');
+});
+
+test('htmlToMarkdown: lấy body thì bỏ sidebar toàn link, giữ list ngắn trong nội dung', () => {
+  const side = Array.from({ length: 6 }, (_, i) => `<li><a href="/m${i}">Mục [${i}]</a></li>`).join('');
+  const md = htmlToMarkdown(`<body><div><ul>${side}</ul></div><p>Nội dung</p><ul><li><a href="/x">x</a></li></ul></body>`, 'https://d.io/');
+  assert.strictEqual(md, 'Nội dung\n\n- [x](https://d.io/x)');
+});
+
+test('extractLinks: chỉ cùng origin, dưới prefix, bỏ hash và file tĩnh', () => {
+  const html = '<a href="/docs/a#x">1</a><a href="/docs/a">2</a><a href="/docs/i.png">3</a><a href="/blog">4</a><a href="https://o.io/docs/z">5</a>';
+  assert.deepStrictEqual(extractLinks(html, 'https://d.io/docs/', 'https://d.io', '/docs/'), ['https://d.io/docs/a']);
+});
+
+test('normalizeUrl đổi GitHub blob sang raw; slugForUrl an toàn cho tên file', () => {
+  assert.strictEqual(normalizeUrl('https://github.com/o/r/blob/main/docs/spec.md#L3'), 'https://raw.githubusercontent.com/o/r/main/docs/spec.md');
+  assert.strictEqual(slugForUrl('https://d.io/docs/API/Auth.html'), 'docs-api-auth');
+  assert.strictEqual(slugForUrl('https://d.io/../../etc/passwd'), 'etc-passwd');
+  assert.strictEqual(slugForUrl('https://d.io/'), 'd-io');
+});
+
+test('parseArgs: bắt buộc URL http(s) và --out, giới hạn --max-pages', () => {
+  assert.throws(() => parseArgs(['file:///etc/passwd', '--out', 'x']), /URL/);
+  assert.throws(() => parseArgs(['https://d.io']), /--out/);
+  assert.throws(() => parseArgs(['https://d.io', '--out', 'x', '--max-pages', '999']), /max-pages/);
+  assert.strictEqual(parseArgs(['https://d.io/docs/api/auth', '--out', 'x']).prefix, '/docs/api/');
+});
+
+test('tải 1 trang HTML: ghi file .md có nguồn và index', async () => {
+  const out = tmpOut();
+  const r = await run([`${base}/docs/a`, '--out', out]);
+  assert.strictEqual(r.code, 0);
+  const md = fs.readFileSync(path.join(out, 'docs-a.md'), 'utf8');
+  assert.match(md, new RegExp(`nguồn: ${base}/docs/a`));
+  assert.match(md, /Lỗi: `<E001>` Email không hợp lệ/);
+  assert.match(fs.readFileSync(path.join(out, 'index.md'), 'utf8'), /\[docs-a\.md\]/);
+});
+
+test('--depth 1: đi theo link trong prefix, không ra ngoài', async () => {
+  const out = tmpOut();
+  const r = await run([`${base}/docs/a`, '--out', out, '--depth', '1']);
+  assert.strictEqual(r.code, 0);
+  assert.deepStrictEqual(fs.readdirSync(out).sort(), ['docs-a.md', 'docs-b.md', 'index.md']);
+});
+
+test('ưu tiên markdown gốc: content-type markdown và link alternate', async () => {
+  const out = tmpOut();
+  await run([`${base}/docs/alt`, '--out', out]);
+  assert.match(fs.readFileSync(path.join(out, 'docs-alt.md'), 'utf8'), /# Gốc markdown\n\nGiữ nguyên \*\*văn bản\*\*\./);
+});
+
+test('trang render bằng JS → exit 3 kèm cảnh báo', async () => {
+  const r = await run([`${base}/docs/spa`, '--out', tmpOut()]);
+  assert.strictEqual(r.code, 3);
+  assert.match(r.stdout, /render bằng JS/);
+});
+
+test('trang lỗi → exit 2; thư mục out lạ có file → exit 1', async () => {
+  assert.strictEqual((await run([`${base}/docs/404`, '--out', tmpOut()])).code, 2);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-'));
+  fs.writeFileSync(path.join(dir, 'code.ts'), '');
+  assert.strictEqual((await run([`${base}/docs/a`, '--out', dir])).code, 1);
+  assert.ok(fs.existsSync(path.join(dir, 'code.ts')));
+});
+
+test('tải lại vào cùng thư mục: xoá trang cũ không còn, giữ diff sạch', async () => {
+  const out = tmpOut();
+  await run([`${base}/docs/a`, '--out', out, '--depth', '1']);
+  await run([`${base}/docs/b`, '--out', out]);
+  assert.deepStrictEqual(fs.readdirSync(out).sort(), ['docs-b.md', 'index.md']);
+});

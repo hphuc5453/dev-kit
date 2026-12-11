@@ -37,7 +37,7 @@ Có template → điền **đúng cấu trúc template** (giữ heading, checkbo
 
 ## 5. Nội dung PR
 Nguồn (đọc theo thứ tự, dùng cái có):
-1. plan của task (`docs/plans/*.md` khớp slug branch hoặc được nhắc trong commit) → task đã làm, mục Quyết định, danh sách Kiểm tra tay;
+1. plan của task (`.dev-kit/plans/*.md` khớp slug branch hoặc được nhắc trong commit) → task đã làm, mục Quyết định, danh sách Kiểm tra tay;
 2. spec-check (`*-spec-check.md`) → yêu cầu theo ID và mục `## Kết quả recheck` mới nhất;
 3. `git log <base>..HEAD` và `git diff <base>...HEAD --stat`.
 
@@ -57,7 +57,7 @@ Body khi repo không có template:
 - Manual: <bước kiểm tra tay từ plan / recheck — thao tác và kết quả mong đợi>
 
 ## Spec check            <!-- chỉ khi có spec-check -->
-✅ <n> · ⚠️ <n> · ❌ <n> · ❓ <n> — <link file>; liệt kê mục chưa ✅ kèm lý do
+✅ <n> · ⚠️ <n> · ❌ <n> · ❓ <n>; liệt kê mục chưa ✅ kèm lý do   <!-- không link file trong .dev-kit/ (không có trên git); spec từ link → ghi URL docs -->
 
 ## Notes                 <!-- chỉ khi có -->
 - <quyết định khi triển khai đáng để reviewer biết; breaking change; việc cần làm sau merge: migration, env mới, feature flag>

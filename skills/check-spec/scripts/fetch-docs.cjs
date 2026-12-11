@@ -1,0 +1,364 @@
+#!/usr/bin/env node
+// Tải docs từ link về thư mục local dưới dạng markdown để skill đọc bằng Read/Grep
+// thay vì để nguyên HTML (đỡ token, chép được nguyên văn, diff được giữa hai lần tải).
+//
+//   node fetch-docs.cjs <url> --out <dir> [--depth 0] [--max-pages 30] [--prefix <đường dẫn>]
+//
+// - Ưu tiên bản markdown gốc: gửi Accept text/markdown, theo <link rel="alternate" type="text/markdown">,
+//   đổi link GitHub blob sang raw. Không có thì tự chuyển HTML → markdown (chỉ lấy main/article).
+// - --depth N: đi theo link cùng origin, nằm dưới --prefix (mặc định: thư mục của URL đầu), tối đa --max-pages.
+// - Mỗi trang một file .md, đầu file ghi URL nguồn; index.md liệt kê trang, sha256, cảnh báo.
+// Exit: 0 ok · 1 sai tham số / thư mục out không an toàn · 2 không tải được trang đầu ·
+//       3 trang đầu gần như rỗng (render bằng JS) hoặc không phải text.
+'use strict';
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const INDEX_MARK = '<!-- dev-kit:fetch-docs -->';
+const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_PAGES_LIMIT = 200;
+const TIMEOUT_MS = 20000;
+const THIN_CHARS = 200;
+const ACCEPT = 'text/markdown, text/x-markdown;q=0.95, text/plain;q=0.9, text/html;q=0.8, */*;q=0.1';
+const SKIP_EXT = /\.(png|jpe?g|gif|svg|webp|ico|css|js|mjs|map|json|xml|zip|gz|tgz|pdf|mp4|webm|woff2?|ttf)$/i;
+const DROP_TAGS = ['script', 'style', 'noscript', 'svg', 'template', 'iframe', 'nav', 'aside', 'footer', 'form', 'button'];
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', copy: '©', reg: '®', trade: '™', rarr: '→', larr: '←' };
+
+// ---------- HTML → markdown ----------
+
+function decodeEntities(text) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, code) => {
+    if (code[0] !== '#') return ENTITIES[code.toLowerCase()] ?? all;
+    const num = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+    return Number.isFinite(num) && num > 0 && num < 0x110000 ? String.fromCodePoint(num) : all;
+  });
+}
+
+function removeTags(html) {
+  return html.replace(/<[^>]*>/g, '');
+}
+
+// Decode entity sau cùng: decode sớm thì `&lt;div&gt;` thành `<div>` rồi bị xoá như tag.
+function stripTags(html) {
+  return decodeEntities(removeTags(html));
+}
+
+function attr(tag, name) {
+  const m = tag.match(new RegExp(`\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
+  return m ? decodeEntities(m[2] ?? m[3] ?? m[4]) : null;
+}
+
+function absUrl(href, base) {
+  try {
+    return new URL(href, base).href;
+  } catch {
+    return null;
+  }
+}
+
+function pageTitle(html) {
+  const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  return t ? stripTags(t[1]).replace(/\s+/g, ' ').trim() : '';
+}
+
+// Phần nội dung chính: <main>, rồi <article>, rồi role="main", cuối cùng là <body>.
+function contentRoot(html) {
+  for (const tag of ['main', 'article']) {
+    const start = html.search(new RegExp(`<${tag}[\\s>]`, 'i'));
+    const end = html.toLowerCase().lastIndexOf(`</${tag}>`);
+    if (start !== -1 && end > start) return { html: html.slice(start, end), isBody: false };
+  }
+  const role = html.match(/<(\w+)[^>]*\brole=["']main["'][^>]*>/i);
+  if (role) {
+    const end = html.toLowerCase().lastIndexOf(`</${role[1].toLowerCase()}>`);
+    if (end > role.index) return { html: html.slice(role.index, end), isBody: false };
+  }
+  const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+  return { html: body ? body[1] : html, isBody: true };
+}
+
+function dropNoise(html, isBody) {
+  const tags = isBody ? [...DROP_TAGS, 'header'] : DROP_TAGS;
+  let out = html.replace(/<!--[\s\S]*?-->/g, '');
+  for (const tag of tags) out = out.replace(new RegExp(`<${tag}\\b[\\s\\S]*?<\\/${tag}>`, 'gi'), '');
+  return out;
+}
+
+function codeBlock(pre) {
+  const inner = pre.replace(/^<pre\b[^>]*>|<\/pre>$/gi, '');
+  const lang = (pre.match(/class=["'][^"']*?(?:language|lang)-([\w+-]+)/i) || [])[1] || '';
+  const code = stripTags(inner.replace(/<br\s*\/?>/gi, '\n')).replace(/\n+$/, '');
+  return `\n\n\`\`\`${lang}\n${code}\n\`\`\`\n\n`;
+}
+
+function tableBlock(inner, base) {
+  const rows = [...inner.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map((r) =>
+    [...r[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((c) =>
+      inlineText(c[1], base).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ').trim()));
+  if (rows.length === 0) return '';
+  const width = Math.max(...rows.map((r) => r.length));
+  const line = (r) => `| ${[...r, ...Array(width - r.length).fill('')].join(' | ')} |`;
+  const sep = `|${' --- |'.repeat(width)}`;
+  return `\n\n${[line(rows[0]), sep, ...rows.slice(1).map(line)].join('\n')}\n\n`;
+}
+
+function inlineText(html, base) {
+  return stripTags(html
+    .replace(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, (all, attrs, text) => {
+      const href = absUrl(attr(`<a ${attrs}>`, 'href') || '', base);
+      const label = removeTags(text).trim();
+      return href && label && !href.startsWith('javascript:') ? `[${label}](${href})` : text;
+    })
+    .replace(/<img\b[^>]*>/gi, (tag) => (attr(tag, 'alt') ? `[ảnh: ${removeTags(attr(tag, 'alt'))}]` : ''))
+    .replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, (all, c) => `\`${removeTags(c)}\``)
+    .replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**')
+    .replace(/<br\s*\/?>/gi, '\n'));
+}
+
+function blocksToMarkdown(html, base) {
+  const held = [];
+  const hold = (text) => `\u0000${held.push(text) - 1}\u0000`;
+  let out = html
+    .replace(/<pre\b[\s\S]*?<\/pre>/gi, (pre) => hold(codeBlock(pre)))
+    .replace(/<table\b[\s\S]*?<\/table>/gi, (t) => hold(tableBlock(t, base)))
+    .replace(/\s+/g, ' ')
+    .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (all, n, t) => `\n\n${'#'.repeat(Number(n))} ${removeTags(t).trim()}\n\n`)
+    .replace(/<li[^>]*>/gi, '\n- ')
+    .replace(/<blockquote[^>]*>/gi, '\n\n> ')
+    .replace(/<\/?(p|div|section|ul|ol|dl|dt|dd|header|details|summary|figure|hr)\b[^>]*>/gi, '\n\n');
+  // Dọn khoảng trắng trước khi trả code block về chỗ cũ để giữ thụt lề của code.
+  out = inlineText(out, base).split('\n').map((l) => l.trim()).join('\n');
+  out = out.replace(/\u0000(\d+)\u0000/g, (all, i) => held[Number(i)]);
+  return out.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// Không có main/article: sidebar, menu, mục lục lọt vào dạng chuỗi dài các dòng "- [text](url)".
+function dropLinkLists(markdown) {
+  const isLinkItem = (l) => /^-\s*(\[.*\]\(\S*\)\s*)*$/.test(l);
+  const lines = markdown.split('\n');
+  const keep = [];
+  for (let i = 0; i < lines.length;) {
+    let j = i;
+    let items = 0;
+    while (j < lines.length && (isLinkItem(lines[j]) || (items > 0 && lines[j] === ''))) {
+      if (lines[j] !== '') items++;
+      j++;
+    }
+    if (items < 5) keep.push(...lines.slice(i, Math.max(j, i + 1)));
+    i = Math.max(j, i + 1);
+  }
+  return keep.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function htmlToMarkdown(html, base) {
+  const root = contentRoot(html);
+  const markdown = blocksToMarkdown(dropNoise(root.html, root.isBody), base);
+  return root.isBody ? dropLinkLists(markdown) : markdown;
+}
+
+// ---------- link, tên file ----------
+
+function normalizeUrl(href) {
+  const u = new URL(href);
+  u.hash = '';
+  const blob = u.hostname === 'github.com' && u.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+  if (blob) return `https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]}`;
+  return u.href;
+}
+
+function defaultPrefix(startUrl) {
+  const p = new URL(startUrl).pathname;
+  return p.endsWith('/') ? p : p.slice(0, p.lastIndexOf('/') + 1);
+}
+
+function extractLinks(html, base, origin, prefix) {
+  const found = new Set();
+  for (const m of html.matchAll(/<a\b[^>]*>/gi)) {
+    const href = absUrl(attr(m[0], 'href') || '', base);
+    if (!href || !/^https?:/.test(href)) continue;
+    const u = new URL(href);
+    u.hash = '';
+    if (u.origin !== origin || !u.pathname.startsWith(prefix) || SKIP_EXT.test(u.pathname)) continue;
+    found.add(u.href);
+  }
+  return [...found];
+}
+
+function slugForUrl(url) {
+  const u = new URL(url);
+  const raw = `${u.pathname}${u.search}`.replace(/\.(html?|md|mdx|txt)$/i, '');
+  const slug = raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  return slug || u.hostname.replace(/[^a-z0-9]+/gi, '-');
+}
+
+function fileNameFor(url, used) {
+  let name = `${slugForUrl(url)}.md`;
+  if (name === 'index.md' || used.has(name)) {
+    name = `${slugForUrl(url)}-${crypto.createHash('sha1').update(url).digest('hex').slice(0, 6)}.md`;
+  }
+  used.add(name);
+  return name;
+}
+
+// ---------- tải trang ----------
+
+async function fetchText(url) {
+  const res = await fetch(url, {
+    headers: { accept: ACCEPT, 'user-agent': 'dev-kit-fetch-docs/1.0' },
+    redirect: 'follow',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const type = (res.headers.get('content-type') || '').toLowerCase();
+  const buf = Buffer.from(await res.arrayBuffer());
+  return { finalUrl: res.url || url, type, text: buf.subarray(0, MAX_BYTES).toString('utf8'), truncated: buf.length > MAX_BYTES };
+}
+
+function isMarkdownLike(type, url) {
+  if (/text\/(markdown|x-markdown|plain)/.test(type)) return true;
+  return !/html/.test(type) && /\.(md|mdx|txt)$/i.test(new URL(url).pathname);
+}
+
+// SPA: HTML chỉ có thẻ mount rỗng + script. Trang ngắn nhưng có main/article vẫn là trang thật.
+function looksJsRendered(html, markdown) {
+  if (!/<script/i.test(html)) return false;
+  const text = markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim();
+  return text.length < 20 || (text.length < THIN_CHARS && contentRoot(html).isBody);
+}
+
+async function loadPage(url) {
+  const page = await fetchText(url);
+  const warnings = page.truncated ? [`cắt còn ${MAX_BYTES} byte`] : [];
+  if (isMarkdownLike(page.type, page.finalUrl)) {
+    return { ...page, markdown: page.text.trim(), html: null, title: '', source: 'markdown', warnings };
+  }
+  if (!/html/.test(page.type)) return { ...page, markdown: '', html: null, title: '', source: 'skip', warnings: [...warnings, `không phải text (${page.type || 'không rõ'})`] };
+  const alt = page.text.match(/<link\b[^>]*rel=["']alternate["'][^>]*type=["']text\/(?:x-)?markdown["'][^>]*>/i);
+  const altUrl = alt && absUrl(attr(alt[0], 'href') || '', page.finalUrl);
+  if (altUrl) {
+    try {
+      const md = await fetchText(altUrl);
+      return { ...page, markdown: md.text.trim(), html: page.text, title: pageTitle(page.text), source: 'markdown (alternate)', warnings };
+    } catch { /* không lấy được bản markdown → chuyển từ HTML */ }
+  }
+  const markdown = htmlToMarkdown(page.text, page.finalUrl);
+  if (looksJsRendered(page.text, markdown)) warnings.push('gần như rỗng, có vẻ trang render bằng JS');
+  return { ...page, markdown, html: page.text, title: pageTitle(page.text), source: 'html', warnings };
+}
+
+// ---------- thư mục out ----------
+
+function prepareOutDir(dir) {
+  if (!fs.existsSync(dir)) return fs.mkdirSync(dir, { recursive: true });
+  const entries = fs.readdirSync(dir);
+  if (entries.length === 0) return undefined;
+  const indexFile = path.join(dir, 'index.md');
+  const index = fs.existsSync(indexFile) ? fs.readFileSync(indexFile, 'utf8') : '';
+  if (!index.startsWith(INDEX_MARK)) {
+    throw new Error(`thư mục ${dir} đã có file và không phải do fetch-docs tạo — chọn thư mục khác`);
+  }
+  for (const m of index.matchAll(/\]\(\.\/([a-z0-9-]+\.md)\)/g)) fs.rmSync(path.join(dir, m[1]), { force: true });
+  return fs.rmSync(indexFile);
+}
+
+function writeIndex(dir, startUrl, pages) {
+  const rows = pages.map((p) => `| [${p.file || '—'}](./${p.file || ''}) | ${p.url} | ${(p.title || '').replace(/\|/g, '\\|')} | ${p.chars} | ${p.sha} | ${p.warnings.join('; ')} |`);
+  const text = [
+    INDEX_MARK,
+    `# Docs tải từ ${startUrl}`,
+    '',
+    `- Tải lúc: ${new Date().toISOString()} · Số trang: ${pages.filter((p) => p.file).length}`,
+    '',
+    '| File | URL | Tiêu đề | Ký tự | sha256 | Cảnh báo |',
+    '| --- | --- | --- | --- | --- | --- |',
+    ...rows,
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'index.md'), text);
+}
+
+// ---------- crawl ----------
+
+async function crawl(opts, log) {
+  const origin = new URL(opts.url).origin;
+  const queue = [{ url: normalizeUrl(opts.url), depth: 0 }];
+  const seen = new Set([queue[0].url]);
+  const used = new Set();
+  const pages = [];
+  while (queue.length > 0 && pages.length < opts.maxPages) {
+    const { url, depth } = queue.shift();
+    const page = await savePage(url, opts.out, used).catch((err) => ({ url, file: null, chars: 0, sha: '', warnings: [`lỗi: ${err.message}`] }));
+    pages.push(page);
+    log(page);
+    if (depth >= opts.depth || !page.html) continue;
+    for (const link of extractLinks(page.html, page.finalUrl, origin, opts.prefix)) {
+      if (seen.has(link)) continue;
+      seen.add(link);
+      queue.push({ url: link, depth: depth + 1 });
+    }
+  }
+  if (queue.length > 0) pages.push({ url: `(còn ${queue.length} link chưa tải — tăng --max-pages)`, file: null, chars: 0, sha: '', warnings: [] });
+  return pages;
+}
+
+async function savePage(url, outDir, used) {
+  const page = await loadPage(url);
+  if (page.source === 'skip') return { ...page, url, file: null, chars: 0, sha: '' };
+  const file = fileNameFor(page.finalUrl, used);
+  const body = `<!-- nguồn: ${page.finalUrl} · dạng: ${page.source} -->\n\n${page.markdown}\n`;
+  fs.writeFileSync(path.join(outDir, file), body);
+  const sha = crypto.createHash('sha256').update(page.markdown).digest('hex').slice(0, 12);
+  return { ...page, url, file, chars: page.markdown.length, sha };
+}
+
+// ---------- CLI ----------
+
+function parseArgs(argv) {
+  const opts = { url: null, out: null, depth: 0, maxPages: 30, prefix: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--out') opts.out = argv[++i];
+    else if (a === '--depth') opts.depth = Number(argv[++i]);
+    else if (a === '--max-pages') opts.maxPages = Number(argv[++i]);
+    else if (a === '--prefix') opts.prefix = argv[++i];
+    else if (!a.startsWith('--') && !opts.url) opts.url = a;
+    else throw new Error(`tham số không hợp lệ: ${a}`);
+  }
+  if (!opts.url || !/^https?:\/\//i.test(opts.url)) throw new Error('cần URL http(s)');
+  if (!opts.out) throw new Error('cần --out <thư mục>');
+  if (!Number.isInteger(opts.depth) || opts.depth < 0) throw new Error('--depth phải là số nguyên ≥ 0');
+  if (!Number.isInteger(opts.maxPages) || opts.maxPages < 1 || opts.maxPages > MAX_PAGES_LIMIT) {
+    throw new Error(`--max-pages phải trong khoảng 1–${MAX_PAGES_LIMIT}`);
+  }
+  opts.prefix = opts.prefix ?? defaultPrefix(opts.url);
+  return opts;
+}
+
+function logPage(p) {
+  const size = p.file ? `${p.chars} ký tự (~${Math.ceil(p.chars / 4)} token)` : 'bỏ qua';
+  const warn = p.warnings.length ? ` ⚠ ${p.warnings.join('; ')}` : '';
+  process.stdout.write(`${p.file || '-'}\t${size}\t${p.url}${warn}\n`);
+}
+
+async function main(argv) {
+  let opts;
+  try {
+    opts = parseArgs(argv);
+    prepareOutDir(opts.out);
+  } catch (err) {
+    process.stderr.write(`fetch-docs: ${err.message}\nDùng: node fetch-docs.cjs <url> --out <dir> [--depth N] [--max-pages N] [--prefix /docs/]\n`);
+    return 1;
+  }
+  const pages = await crawl(opts, logPage);
+  writeIndex(opts.out, opts.url, pages);
+  process.stdout.write(`index: ${path.join(opts.out, 'index.md')}\n`);
+  const first = pages[0];
+  if (!first.file) return first.warnings.some((w) => w.startsWith('lỗi')) ? 2 : 3;
+  return first.warnings.some((w) => w.includes('render bằng JS')) ? 3 : 0;
+}
+
+if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
+
+module.exports = { htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, defaultPrefix, parseArgs, main };

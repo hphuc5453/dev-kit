@@ -24,7 +24,7 @@ Mục tiêu: tìm lỗi **thật** trong thay đổi, đủ chính xác để s�
 
 ## 2. Đọc ngữ cảnh
 - CLAUDE.md, `docs/code-standards.md`, `.claude/verify.json`.
-- Mục đích thay đổi: mô tả PR, commit message, plan (`docs/plans/`), spec-check (`*-spec-check.md`) nếu có.
+- Mục đích thay đổi: mô tả PR, commit message, plan (`.dev-kit/plans/`), spec-check (`*-spec-check.md`) nếu có.
 - Bắt đầu từ diff. Code ngoài diff chỉ đọc **để hiểu và kiểm chứng thay đổi**, không soát lỗi trong đó:
   - đọc hàm/khối bao quanh chỗ đổi, không đọc cả file nếu không cần;
   - chỉ mở code khác khi cần trả lời một câu hỏi cụ thể về thay đổi. Ví dụ: hàm đổi chữ ký hoặc hành vi thì nơi gọi có hỏng không (Grep tên hàm); code mới gọi hàm cũ có đúng cách không; phần bị xoá còn nơi nào dùng không.

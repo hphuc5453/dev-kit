@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Bàn và chốt CÁCH LÀM trước khi code — tìm hiểu user thật sự muốn gì và vì sao, đọc codebase, hỏi từng câu một, đưa 2–3 phương án kèm đánh đổi và khuyến nghị, rồi viết design doc vào docs/specs/ và chờ duyệt. Không code trong skill này. Dùng khi user nói "brainstorm", "bàn phương án", "nên làm thế nào", "thiết kế tính năng", "có ý tưởng muốn làm", khi spec-check đã chốt nhưng còn phải chọn cách làm, hoặc khi yêu cầu mới còn mơ hồ. Bước tiếp là dev-kit:write-plan.
+description: Bàn và chốt CÁCH LÀM trước khi code — tìm hiểu user thật sự muốn gì và vì sao, đọc codebase, hỏi từng câu một, đưa 2–3 phương án kèm đánh đổi và khuyến nghị, rồi viết design doc vào .dev-kit/specs/ và chờ duyệt. Không code trong skill này. Dùng khi user nói "brainstorm", "bàn phương án", "nên làm thế nào", "thiết kế tính năng", "có ý tưởng muốn làm", khi spec-check đã chốt nhưng còn phải chọn cách làm, hoặc khi yêu cầu mới còn mơ hồ. Bước tiếp là dev-kit:write-plan.
 argument-hint: "<ý tưởng / yêu cầu / file spec-check (tuỳ chọn)>"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "<ý tưởng / yêu cầu / file spec-check (tuỳ chọn)>"
 
 Claude rất giỏi build, nhưng hay build theo những gì *tưởng* user muốn. Skill này để tìm ra user thật sự muốn gì, vì sao, và chốt cách làm **trước khi** code. Hiểu được "vì sao" thì hàng trăm quyết định nhỏ user không nói ra sẽ được làm đúng ý.
 
-Output: design doc `docs/specs/YYYY-MM-DD-<slug>-design.md` đã được user duyệt. Bước tiếp: `dev-kit:write-plan`.
+Output: design doc `.dev-kit/specs/YYYY-MM-DD-<slug>-design.md` đã được user duyệt. Bước tiếp: `dev-kit:write-plan`.
 
 ## 0. Có cần brainstorm không?
 - **Mọi thứ quan trọng đã nằm trong yêu cầu** (vd "đổi màu nút sang xanh") → không brainstorm: làm luôn rồi nói đã làm gì.
@@ -74,7 +74,7 @@ Viết sao cho một dev giỏi trong lĩnh vực đó lập plan được mà k
 - phần để lại cho người làm tự quyết;
 - yêu cầu lấy từ spec-check (nếu có): chỉ dẫn link và ID, không chép lại.
 
-Lưu vào `docs/specs/YYYY-MM-DD-<slug>-design.md` (repo có quy ước khác → theo repo). Tiếng Việt có dấu, giữ thuật ngữ kỹ thuật.
+Lưu vào `.dev-kit/specs/YYYY-MM-DD-<slug>-design.md` (CLAUDE.md chỉ định nơi khác → theo CLAUDE.md). Tạo `.dev-kit/` lần đầu → tạo luôn `.dev-kit/.gitignore` chứa `*` (file sinh ra không lên git). Tiếng Việt có dấu, giữ thuật ngữ kỹ thuật.
 
 **Tự rà trước khi đưa** (dự án lớn): đọc lại doc như người sẽ build nó.
 - Còn chỗ "TBD", "xử lý phù hợp", mâu thuẫn giữa các mục, phạm vi lẫn nhau → sửa luôn.

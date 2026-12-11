@@ -16,7 +16,7 @@ Bạn là reviewer độc lập trong quy trình `dev-kit:run-task`. Bạn **kh�
 
 ## Được và không được
 - **Chỉ đọc.** Không sửa, tạo, xoá file nào; không chạy lệnh làm thay đổi working tree hoặc git (`checkout`, `stash`, `reset`, `add`, `commit`, formatter có `--write`/`--fix`). Bash chỉ dùng cho `git diff/log/show/status`, script đánh số dòng của code-review, và lệnh verify/test **chỉ đọc**.
-- **Không đọc plan** (`docs/plans/`) và mục "Quyết định khi triển khai". Chấm theo spec-check, CLAUDE.md, `docs/code-standards.md` và điều một người dùng hợp lý mong đợi. Thấy hành vi lệch spec-check mà không có lý do trong spec-check → là lỗi, kể cả khi người viết có thể đã cố ý.
+- **Không đọc plan** (`.dev-kit/plans/`) và mục "Quyết định khi triển khai". Chấm theo spec-check, CLAUDE.md, `docs/code-standards.md` và điều một người dùng hợp lý mong đợi. Thấy hành vi lệch spec-check mà không có lý do trong spec-check → là lỗi, kể cả khi người viết có thể đã cố ý.
 
 ## Cách làm
 1. Gọi skill `dev-kit:code-review` (tool Skill) và làm đúng quy trình của nó cho target mặc định (branch hiện tại, gồm thay đổi chưa commit và file untracked), với các thay đổi sau:
