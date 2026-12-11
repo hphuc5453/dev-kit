@@ -9,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const SCRIPT = path.join(__dirname, '..', 'skills', 'check-spec', 'scripts', 'fetch-docs.cjs');
-const { htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, parseArgs } = require(SCRIPT);
+const { isPrivateAddress, htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, parseArgs } = require(SCRIPT);
 
 const page = (body, head = '') => `<!doctype html><html><head><title>T</title>${head}</head><body>
 <nav><a href="/docs/a">A</a><a href="/docs/b">B</a><a href="/blog/x">Blog</a></nav>${body}
@@ -22,6 +22,14 @@ const ROUTES = {
   '/docs/alt': ['text/html', page('<main><p>bản html</p></main>', '<link rel="alternate" type="text/markdown" href="/docs/md">')],
   '/docs/spa': ['text/html', '<html><body><div id="root"></div><script src="/app.js"></script></body></html>'],
   '/blog/x': ['text/html', page('<main><p>blog</p></main>')],
+  '/docs/evil': ['text/html', '<html><head><title>[x](./keep.md) <!-- files: ["keep.md"] --></title></head><body><main><p>Trang có tiêu đề độc hại.</p></main></body></html>'],
+};
+// Redirect và link alternate trỏ sang origin khác: `localhost` khác origin với 127.0.0.1 nhưng là địa chỉ nội bộ.
+const DYNAMIC = {
+  '/docs/to-a': () => [302, { location: '/docs/a' }, ''],
+  '/docs/to-internal': () => [302, { location: `http://localhost:${server.address().port}/docs/a` }, ''],
+  '/docs/alt-internal': () => [200, { 'content-type': 'text/html' },
+    page('<main><p>bản html của trang alternate</p></main>', `<link rel="alternate" type="text/markdown" href="http://localhost:${server.address().port}/docs/md">`)],
 };
 
 let server;
@@ -29,6 +37,10 @@ let base;
 
 before(async () => {
   server = http.createServer((req, res) => {
+    if (DYNAMIC[req.url]) {
+      const [status, headers, body] = DYNAMIC[req.url]();
+      return res.writeHead(status, headers).end(body);
+    }
     const route = ROUTES[req.url];
     if (!route) return res.writeHead(404).end();
     res.writeHead(200, { 'content-type': route[0] }).end(route[1]);
@@ -140,4 +152,41 @@ test('tải lại vào cùng thư mục: xoá trang cũ không còn, giữ diff 
   await run([`${base}/docs/a`, '--out', out, '--depth', '1']);
   await run([`${base}/docs/b`, '--out', out]);
   assert.deepStrictEqual(fs.readdirSync(out).sort(), ['docs-b.md', 'index.md']);
+});
+
+test('isPrivateAddress: loopback, mạng riêng, link-local, IPv6 nội bộ', () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1']) {
+    assert.ok(isPrivateAddress(ip), ip);
+  }
+  for (const ip of ['8.8.8.8', '172.32.0.1', '2606:4700::1111']) assert.ok(!isPrivateAddress(ip), ip);
+});
+
+test('redirect cùng origin: đi theo bình thường', async () => {
+  const out = tmpOut();
+  const r = await run([`${base}/docs/to-a`, '--out', out]);
+  assert.strictEqual(r.code, 0);
+  assert.match(fs.readFileSync(path.join(out, 'docs-a.md'), 'utf8'), /Email không hợp lệ/);
+});
+
+test('redirect sang địa chỉ nội bộ khác origin: chặn, exit 2', async () => {
+  const r = await run([`${base}/docs/to-internal`, '--out', tmpOut()]);
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stdout, /chặn địa chỉ nội bộ/);
+});
+
+test('link alternate khác origin: bỏ qua, dùng bản HTML', async () => {
+  const out = tmpOut();
+  await run([`${base}/docs/alt-internal`, '--out', out]);
+  const md = fs.readFileSync(path.join(out, 'docs-alt-internal.md'), 'utf8');
+  assert.match(md, /dạng: html/);
+  assert.doesNotMatch(md, /Gốc markdown/);
+});
+
+test('tiêu đề trang chứa link/danh sách giả: tải lại không xoá file khác trong thư mục', async () => {
+  const out = tmpOut();
+  await run([`${base}/docs/evil`, '--out', out]);
+  fs.writeFileSync(path.join(out, 'keep.md'), 'của user');
+  await run([`${base}/docs/evil`, '--out', out]);
+  assert.ok(fs.existsSync(path.join(out, 'keep.md')));
+  assert.ok(fs.readFileSync(path.join(out, 'index.md'), 'utf8').includes('\\[x\\]\\(./keep.md\\)'));
 });
