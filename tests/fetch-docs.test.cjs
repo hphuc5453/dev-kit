@@ -3,13 +3,14 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const { execFile } = require('node:child_process');
+const zlib = require('node:zlib');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
 const SCRIPT = path.join(__dirname, '..', 'skills', 'check-spec', 'scripts', 'fetch-docs.cjs');
-const { htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, parseArgs } = require(SCRIPT);
+const { isPrivateAddress, htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, parseArgs } = require(SCRIPT);
 
 const page = (body, head = '') => `<!doctype html><html><head><title>T</title>${head}</head><body>
 <nav><a href="/docs/a">A</a><a href="/docs/b">B</a><a href="/blog/x">Blog</a></nav>${body}
@@ -22,6 +23,16 @@ const ROUTES = {
   '/docs/alt': ['text/html', page('<main><p>bản html</p></main>', '<link rel="alternate" type="text/markdown" href="/docs/md">')],
   '/docs/spa': ['text/html', '<html><body><div id="root"></div><script src="/app.js"></script></body></html>'],
   '/blog/x': ['text/html', page('<main><p>blog</p></main>')],
+  '/docs/evil': ['text/html', '<html><head><title>[x](./keep.md) <!-- files: ["keep.md"] --></title></head><body><main><p>Trang có tiêu đề độc hại.</p></main></body></html>'],
+};
+// Redirect và link alternate trỏ sang origin khác: `localhost` khác origin với 127.0.0.1 nhưng là địa chỉ nội bộ.
+const DYNAMIC = {
+  '/docs/to-a': () => [302, { location: '/docs/a' }, ''],
+  '/docs/to-mapped': () => [302, { location: `http://[::ffff:7f00:1]:${server.address().port}/docs/a` }, ''],
+  '/docs/gzip': () => [200, { 'content-type': 'text/markdown', 'content-encoding': 'gzip' }, zlib.gzipSync('# Nén gzip\n')],
+  '/docs/to-internal': () => [302, { location: `http://localhost:${server.address().port}/docs/a` }, ''],
+  '/docs/alt-internal': () => [200, { 'content-type': 'text/html' },
+    page('<main><p>bản html của trang alternate</p></main>', `<link rel="alternate" type="text/markdown" href="http://localhost:${server.address().port}/docs/md">`)],
 };
 
 let server;
@@ -29,6 +40,21 @@ let base;
 
 before(async () => {
   server = http.createServer((req, res) => {
+    if (req.url === '/docs/drip') {
+      // Nhỏ giọt từng byte: kết nối không bao giờ im lặng đủ lâu để dính timeout kiểu idle.
+      res.writeHead(200, { 'content-type': 'text/markdown' });
+      const timer = setInterval(() => res.write('a'), 50);
+      return res.on('close', () => clearInterval(timer));
+    }
+    if (req.url === '/docs/cut') {
+      res.writeHead(200, { 'content-type': 'text/markdown', 'content-length': '1000' });
+      res.write('# Mới được một nửa');
+      return setTimeout(() => res.socket.destroy(), 50);
+    }
+    if (DYNAMIC[req.url]) {
+      const [status, headers, body] = DYNAMIC[req.url]();
+      return res.writeHead(status, headers).end(body);
+    }
     const route = ROUTES[req.url];
     if (!route) return res.writeHead(404).end();
     res.writeHead(200, { 'content-type': route[0] }).end(route[1]);
@@ -43,9 +69,9 @@ function tmpOut() {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fd-')), 'out');
 }
 
-function run(args) {
+function run(args, env = {}) {
   return new Promise((resolve) => {
-    execFile('node', [SCRIPT, ...args], { encoding: 'utf8' }, (err, stdout, stderr) => {
+    execFile('node', [SCRIPT, ...args], { encoding: 'utf8', env: { ...process.env, ...env } }, (err, stdout, stderr) => {
       resolve({ code: err ? err.code : 0, stdout, stderr });
     });
   });
@@ -140,4 +166,69 @@ test('tải lại vào cùng thư mục: xoá trang cũ không còn, giữ diff 
   await run([`${base}/docs/a`, '--out', out, '--depth', '1']);
   await run([`${base}/docs/b`, '--out', out]);
   assert.deepStrictEqual(fs.readdirSync(out).sort(), ['docs-b.md', 'index.md']);
+});
+
+test('isPrivateAddress: loopback, mạng riêng, link-local, IPv6 nội bộ', () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe', '64:ff9b::7f00:1', '224.0.0.1', 'không-phải-ip']) {
+    assert.ok(isPrivateAddress(ip), ip);
+  }
+  for (const ip of ['8.8.8.8', '172.32.0.1', '2606:4700::1111']) assert.ok(!isPrivateAddress(ip), ip);
+});
+
+test('redirect cùng origin: đi theo bình thường', async () => {
+  const out = tmpOut();
+  const r = await run([`${base}/docs/to-a`, '--out', out]);
+  assert.strictEqual(r.code, 0);
+  assert.match(fs.readFileSync(path.join(out, 'docs-a.md'), 'utf8'), /Email không hợp lệ/);
+});
+
+test('redirect sang địa chỉ nội bộ khác origin: chặn, exit 2', async () => {
+  const r = await run([`${base}/docs/to-internal`, '--out', tmpOut()]);
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stdout, /chặn địa chỉ nội bộ/);
+});
+
+test('link alternate khác origin: bỏ qua, dùng bản HTML', async () => {
+  const out = tmpOut();
+  await run([`${base}/docs/alt-internal`, '--out', out]);
+  const md = fs.readFileSync(path.join(out, 'docs-alt-internal.md'), 'utf8');
+  assert.match(md, /dạng: html/);
+  assert.doesNotMatch(md, /Gốc markdown/);
+});
+
+test('tiêu đề trang chứa link/danh sách giả: tải lại không xoá file khác trong thư mục', async () => {
+  const out = tmpOut();
+  await run([`${base}/docs/evil`, '--out', out]);
+  fs.writeFileSync(path.join(out, 'keep.md'), 'của user');
+  await run([`${base}/docs/evil`, '--out', out]);
+  assert.ok(fs.existsSync(path.join(out, 'keep.md')));
+  assert.ok(fs.readFileSync(path.join(out, 'index.md'), 'utf8').includes('\\[x\\]\\(./keep.md\\)'));
+});
+
+test('redirect tới loopback viết dạng IPv6-mapped hex: chặn', async () => {
+  const r = await run([`${base}/docs/to-mapped`, '--out', tmpOut()]);
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stdout, /chặn địa chỉ nội bộ/);
+});
+
+test('response nén gzip: giải nén', async () => {
+  const out = tmpOut();
+  assert.strictEqual((await run([`${base}/docs/gzip`, '--out', out])).code, 0);
+  assert.match(fs.readFileSync(path.join(out, 'docs-gzip.md'), 'utf8'), /# Nén gzip/);
+});
+
+test('server nhỏ giọt từng byte: dừng theo hạn tổng, exit 2', async () => {
+  const started = Date.now();
+  const r = await run([`${base}/docs/drip`, '--out', tmpOut()], { FETCH_DOCS_TIMEOUT_MS: '500' });
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stdout, /quá 0\.5s/);
+  assert.ok(Date.now() - started < 5000);
+});
+
+test('kết nối đứt giữa chừng: báo lỗi, không lưu trang thiếu', async () => {
+  const out = tmpOut();
+  const r = await run([`${base}/docs/cut`, '--out', out]);
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stdout, /ngắt giữa chừng/);
+  assert.ok(!fs.existsSync(path.join(out, 'docs-cut.md')));
 });
