@@ -13,10 +13,13 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const dns = require('node:dns').promises;
+const dnsCb = require('node:dns');
 const fs = require('node:fs');
+const http = require('node:http');
+const https = require('node:https');
 const net = require('node:net');
 const path = require('node:path');
+const zlib = require('node:zlib');
 
 const INDEX_MARK = '<!-- dev-kit:fetch-docs -->';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -208,47 +211,93 @@ function fileNameFor(url, used) {
 
 // ---------- tải trang ----------
 
-// Địa chỉ nội bộ: loopback, mạng riêng, link-local (vd metadata cloud 169.254.169.254), CGNAT, unspecified.
+// Địa chỉ không được tới khi đích do trang web/redirect quyết: loopback, mạng riêng, link-local
+// (metadata cloud 169.254.169.254), CGNAT, multicast, dành riêng, NAT64, site-local.
+// BlockList tự áp luật IPv4 cho địa chỉ IPv4-mapped IPv6 ở mọi dạng viết (vd ::ffff:7f00:1).
+const BLOCKED = new net.BlockList();
+for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]]) {
+  BLOCKED.addSubnet(ip, bits, 'ipv4');
+}
+for (const [ip, bits] of [['::', 128], ['::1', 128], ['::', 96], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) {
+  BLOCKED.addSubnet(ip, bits, 'ipv6');
+}
+
 function isPrivateAddress(ip) {
-  const v4 = ip.match(/^(?:::ffff:)?(\d+)\.(\d+)\.(\d+)\.(\d+)$/i);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
-      || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-  }
-  const v6 = ip.toLowerCase();
-  return v6 === '::' || v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6);
+  const family = net.isIP(ip);
+  if (family === 0) return true;
+  return BLOCKED.check(ip, family === 4 ? 'ipv4' : 'ipv6');
 }
 
 // URL user đưa vào được tin (kể cả docs chạy ở localhost). Đích khác origin đó — do trang/redirect quyết —
-// chỉ được là http(s) và host công khai, để trang độc không dẫn script đọc dịch vụ nội bộ.
-async function assertAllowed(url, scope) {
+// chỉ được là http(s) tới host công khai. IP được kiểm tra ngay lúc kết nối (lookup bên dưới),
+// nên DNS đổi IP giữa lúc kiểm tra và lúc kết nối (rebinding) cũng không lọt.
+function connectPolicy(url, scope) {
   const u = new URL(url);
   if (!/^https?:$/.test(u.protocol)) throw new Error(`chặn giao thức ${u.protocol}`);
-  if (u.origin === scope.origin) return;
+  if (u.origin === scope.origin) return { trusted: true };
   if (scope.sameOriginOnly) throw new Error(`redirect ra ngoài ${scope.origin}: ${u.origin}`);
   const host = u.hostname.replace(/^\[|\]$/g, '');
-  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
-  if (addrs.some((a) => isPrivateAddress(a.address))) throw new Error(`chặn địa chỉ nội bộ: ${u.host}`);
+  // Host là IP thì Node không gọi lookup: kiểm tra luôn ở đây.
+  if (net.isIP(host) && isPrivateAddress(host)) throw new Error(`chặn địa chỉ nội bộ: ${u.host}`);
+  return { trusted: false };
+}
+
+function guardedLookup(hostname, options, callback) {
+  dnsCb.lookup(hostname, { ...options, all: true }, (err, addrs) => {
+    if (err) return callback(err);
+    if (addrs.length === 0 || addrs.some((a) => isPrivateAddress(a.address))) {
+      return callback(new Error(`chặn địa chỉ nội bộ: ${hostname}`));
+    }
+    return options.all ? callback(null, addrs) : callback(null, addrs[0].address, addrs[0].family);
+  });
+}
+
+function decodeBody(buf, encoding) {
+  const opts = { maxOutputLength: MAX_BYTES + 1 };
+  if (encoding === 'gzip' || encoding === 'x-gzip') return zlib.gunzipSync(buf, opts);
+  if (encoding === 'br') return zlib.brotliDecompressSync(buf, opts);
+  if (encoding === 'deflate') return zlib.inflateSync(buf, opts);
+  return buf;
+}
+
+function request(url, policy) {
+  const mod = url.startsWith('https:') ? https : http;
+  const headers = { accept: ACCEPT, 'accept-encoding': 'gzip, deflate, br', 'user-agent': 'dev-kit-fetch-docs/1.0' };
+  return new Promise((resolve, reject) => {
+    const req = mod.get(url, { headers, timeout: TIMEOUT_MS, ...(policy.trusted ? {} : { lookup: guardedLookup }) }, (res) => {
+      const chunks = [];
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size <= MAX_BYTES + 1) chunks.push(chunk);
+        else res.destroy();
+      });
+      res.on('close', () => {
+        try {
+          resolve({ status: res.statusCode, headers: res.headers, body: decodeBody(Buffer.concat(chunks), res.headers['content-encoding']) });
+        } catch (err) {
+          reject(err);
+        }
+      });
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('quá thời gian chờ')));
+    req.on('error', reject);
+  });
 }
 
 async function fetchText(url, scope) {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    await assertAllowed(current, scope);
-    const res = await fetch(current, {
-      headers: { accept: ACCEPT, 'user-agent': 'dev-kit-fetch-docs/1.0' },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const location = res.status >= 300 && res.status < 400 && res.headers.get('location');
-    if (location) {
-      current = new URL(location, current).href;
+    const res = await request(current, connectPolicy(current, scope));
+    if (res.status >= 300 && res.status < 400 && res.headers.location) {
+      current = new URL(res.headers.location, current).href;
       continue;
     }
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const type = (res.headers.get('content-type') || '').toLowerCase();
-    const buf = Buffer.from(await res.arrayBuffer());
+    if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
+    const type = String(res.headers['content-type'] || '').toLowerCase();
+    const buf = res.body;
     return { finalUrl: current, type, text: buf.subarray(0, MAX_BYTES).toString('utf8'), truncated: buf.length > MAX_BYTES };
   }
   throw new Error(`quá ${MAX_REDIRECTS} lần redirect`);
