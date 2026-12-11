@@ -3,6 +3,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const { execFile } = require('node:child_process');
+const zlib = require('node:zlib');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -27,6 +28,8 @@ const ROUTES = {
 // Redirect và link alternate trỏ sang origin khác: `localhost` khác origin với 127.0.0.1 nhưng là địa chỉ nội bộ.
 const DYNAMIC = {
   '/docs/to-a': () => [302, { location: '/docs/a' }, ''],
+  '/docs/to-mapped': () => [302, { location: `http://[::ffff:7f00:1]:${server.address().port}/docs/a` }, ''],
+  '/docs/gzip': () => [200, { 'content-type': 'text/markdown', 'content-encoding': 'gzip' }, zlib.gzipSync('# Nén gzip\n')],
   '/docs/to-internal': () => [302, { location: `http://localhost:${server.address().port}/docs/a` }, ''],
   '/docs/alt-internal': () => [200, { 'content-type': 'text/html' },
     page('<main><p>bản html của trang alternate</p></main>', `<link rel="alternate" type="text/markdown" href="http://localhost:${server.address().port}/docs/md">`)],
@@ -155,7 +158,7 @@ test('tải lại vào cùng thư mục: xoá trang cũ không còn, giữ diff 
 });
 
 test('isPrivateAddress: loopback, mạng riêng, link-local, IPv6 nội bộ', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1']) {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe', '64:ff9b::7f00:1', '224.0.0.1', 'không-phải-ip']) {
     assert.ok(isPrivateAddress(ip), ip);
   }
   for (const ip of ['8.8.8.8', '172.32.0.1', '2606:4700::1111']) assert.ok(!isPrivateAddress(ip), ip);
@@ -189,4 +192,16 @@ test('tiêu đề trang chứa link/danh sách giả: tải lại không xoá fi
   await run([`${base}/docs/evil`, '--out', out]);
   assert.ok(fs.existsSync(path.join(out, 'keep.md')));
   assert.ok(fs.readFileSync(path.join(out, 'index.md'), 'utf8').includes('\\[x\\]\\(./keep.md\\)'));
+});
+
+test('redirect tới loopback viết dạng IPv6-mapped hex: chặn', async () => {
+  const r = await run([`${base}/docs/to-mapped`, '--out', tmpOut()]);
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stdout, /chặn địa chỉ nội bộ/);
+});
+
+test('response nén gzip: giải nén', async () => {
+  const out = tmpOut();
+  assert.strictEqual((await run([`${base}/docs/gzip`, '--out', out])).code, 0);
+  assert.match(fs.readFileSync(path.join(out, 'docs-gzip.md'), 'utf8'), /# Nén gzip/);
 });
