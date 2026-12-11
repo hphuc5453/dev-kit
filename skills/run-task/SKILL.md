@@ -1,7 +1,7 @@
 ---
 name: run-task
 description: Chạy trọn một task từ yêu cầu tới diff sẵn sàng review theo mô hình "một agent làm, nhiều agent soát" — phiên chính làm dev xuyên suốt (check-spec → write-plan → execute-plan → sửa lỗi), còn tester (viết test chấp nhận từ spec trước khi có code), reviewer (review độc lập, không đọc plan) và QA (recheck-spec + verify) là subagent context mới, quyền hẹp; sửa lỗi tối đa 2 vòng, câu hỏi mở thành quyết định tạm, không tự commit. --solo cho task nhỏ (không subagent, không file spec-check/plan). Dùng khi user nói "run task", "chạy task", "làm trọn task này", "giao task", "làm từ đầu tới cuối".
-argument-hint: "<yêu cầu | đường dẫn spec | plan đang chạy dở> [--solo] [--skip-test]"
+argument-hint: "<yêu cầu | đường dẫn hoặc link spec | plan đang chạy dở> [--solo] [--skip-test]"
 ---
 
 # dev-kit:run-task
@@ -28,7 +28,7 @@ Lý do chia như vậy: phần **làm** cần giữ nguyên context (mỗi lần
 - verify-gate bật suốt quá trình (repo có `.claude/verify.json`): khi bạn định dừng, lỗi typecheck/lint/test ở file đã đổi sẽ bị chặn lại để sửa.
 
 ## 1. Đọc input
-- Cờ: `--solo`, `--skip-test`. Phần còn lại là yêu cầu: text, đường dẫn spec (`.pdf/.md/.txt/.docx`), ticket.
+- Cờ: `--solo`, `--skip-test`. Phần còn lại là yêu cầu: text, đường dẫn spec (`.pdf/.md/.txt/.docx`), link docs, ticket. Link docs → luôn tải bản mới nhất theo mục "Đọc spec từ link" của `dev-kit:check-spec` (cả ở chế độ `--solo`: tải vào scratchpad).
 - `$ARGUMENTS` là một plan có mục `## Run-task` → **tiếp tục** từ bước chưa tick đầu tiên (mục 4), dùng spec-check mà plan trỏ tới.
 - Yêu cầu là báo lỗi (stack trace, "bị lỗi", "không chạy") → báo user dùng `dev-kit:fix-bug`, dừng.
 - Không có yêu cầu → hỏi user rồi dừng.
