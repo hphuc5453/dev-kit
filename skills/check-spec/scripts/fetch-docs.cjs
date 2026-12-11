@@ -13,13 +13,17 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const dns = require('node:dns').promises;
 const fs = require('node:fs');
+const net = require('node:net');
 const path = require('node:path');
 
 const INDEX_MARK = '<!-- dev-kit:fetch-docs -->';
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_PAGES_LIMIT = 200;
 const TIMEOUT_MS = 20000;
+const MAX_REDIRECTS = 5;
+const FILE_NAME = /^[a-z0-9-]+\.md$/;
 const THIN_CHARS = 200;
 const ACCEPT = 'text/markdown, text/x-markdown;q=0.95, text/plain;q=0.9, text/html;q=0.8, */*;q=0.1';
 const SKIP_EXT = /\.(png|jpe?g|gif|svg|webp|ico|css|js|mjs|map|json|xml|zip|gz|tgz|pdf|mp4|webm|woff2?|ttf)$/i;
@@ -204,16 +208,50 @@ function fileNameFor(url, used) {
 
 // ---------- tải trang ----------
 
-async function fetchText(url) {
-  const res = await fetch(url, {
-    headers: { accept: ACCEPT, 'user-agent': 'dev-kit-fetch-docs/1.0' },
-    redirect: 'follow',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const type = (res.headers.get('content-type') || '').toLowerCase();
-  const buf = Buffer.from(await res.arrayBuffer());
-  return { finalUrl: res.url || url, type, text: buf.subarray(0, MAX_BYTES).toString('utf8'), truncated: buf.length > MAX_BYTES };
+// Địa chỉ nội bộ: loopback, mạng riêng, link-local (vd metadata cloud 169.254.169.254), CGNAT, unspecified.
+function isPrivateAddress(ip) {
+  const v4 = ip.match(/^(?:::ffff:)?(\d+)\.(\d+)\.(\d+)\.(\d+)$/i);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+      || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  const v6 = ip.toLowerCase();
+  return v6 === '::' || v6 === '::1' || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6);
+}
+
+// URL user đưa vào được tin (kể cả docs chạy ở localhost). Đích khác origin đó — do trang/redirect quyết —
+// chỉ được là http(s) và host công khai, để trang độc không dẫn script đọc dịch vụ nội bộ.
+async function assertAllowed(url, scope) {
+  const u = new URL(url);
+  if (!/^https?:$/.test(u.protocol)) throw new Error(`chặn giao thức ${u.protocol}`);
+  if (u.origin === scope.origin) return;
+  if (scope.sameOriginOnly) throw new Error(`redirect ra ngoài ${scope.origin}: ${u.origin}`);
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
+  if (addrs.some((a) => isPrivateAddress(a.address))) throw new Error(`chặn địa chỉ nội bộ: ${u.host}`);
+}
+
+async function fetchText(url, scope) {
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    await assertAllowed(current, scope);
+    const res = await fetch(current, {
+      headers: { accept: ACCEPT, 'user-agent': 'dev-kit-fetch-docs/1.0' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    const location = res.status >= 300 && res.status < 400 && res.headers.get('location');
+    if (location) {
+      current = new URL(location, current).href;
+      continue;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const type = (res.headers.get('content-type') || '').toLowerCase();
+    const buf = Buffer.from(await res.arrayBuffer());
+    return { finalUrl: current, type, text: buf.subarray(0, MAX_BYTES).toString('utf8'), truncated: buf.length > MAX_BYTES };
+  }
+  throw new Error(`quá ${MAX_REDIRECTS} lần redirect`);
 }
 
 function isMarkdownLike(type, url) {
@@ -228,8 +266,8 @@ function looksJsRendered(html, markdown) {
   return text.length < 20 || (text.length < THIN_CHARS && contentRoot(html).isBody);
 }
 
-async function loadPage(url) {
-  const page = await fetchText(url);
+async function loadPage(url, scope) {
+  const page = await fetchText(url, scope);
   const warnings = page.truncated ? [`cắt còn ${MAX_BYTES} byte`] : [];
   if (isMarkdownLike(page.type, page.finalUrl)) {
     return { ...page, markdown: page.text.trim(), html: null, title: '', source: 'markdown', warnings };
@@ -237,9 +275,9 @@ async function loadPage(url) {
   if (!/html/.test(page.type)) return { ...page, markdown: '', html: null, title: '', source: 'skip', warnings: [...warnings, `không phải text (${page.type || 'không rõ'})`] };
   const alt = page.text.match(/<link\b[^>]*rel=["']alternate["'][^>]*type=["']text\/(?:x-)?markdown["'][^>]*>/i);
   const altUrl = alt && absUrl(attr(alt[0], 'href') || '', page.finalUrl);
-  if (altUrl) {
+  if (altUrl && new URL(altUrl).origin === new URL(page.finalUrl).origin) {
     try {
-      const md = await fetchText(altUrl);
+      const md = await fetchText(altUrl, scope);
       return { ...page, markdown: md.text.trim(), html: page.text, title: pageTitle(page.text), source: 'markdown (alternate)', warnings };
     } catch { /* không lấy được bản markdown → chuyển từ HTML */ }
   }
@@ -259,14 +297,29 @@ function prepareOutDir(dir) {
   if (!index.startsWith(INDEX_MARK)) {
     throw new Error(`thư mục ${dir} đã có file và không phải do fetch-docs tạo — chọn thư mục khác`);
   }
-  for (const m of index.matchAll(/\]\(\.\/([a-z0-9-]+\.md)\)/g)) fs.rmSync(path.join(dir, m[1]), { force: true });
+  // Chỉ tin danh sách file do script ghi ở dòng 2, không tin phần bảng (có tiêu đề/URL do trang web quyết).
+  const list = (index.split('\n')[1] || '').match(/^<!-- files: (\[.*\]) -->$/);
+  let files = [];
+  try {
+    files = list ? JSON.parse(list[1]) : [];
+  } catch { /* danh sách hỏng → không xoá gì */ }
+  for (const name of files) {
+    if (typeof name === 'string' && FILE_NAME.test(name) && name !== 'index.md') fs.rmSync(path.join(dir, name), { force: true });
+  }
   return fs.rmSync(indexFile);
 }
 
+// Text từ trang web đưa vào bảng markdown: bỏ xuống dòng, escape ký tự tạo bảng/link/comment.
+function cell(text) {
+  return String(text || '').replace(/[\r\n]+/g, ' ').replace(/([|[\]()<>\\`])/g, '\\$1');
+}
+
 function writeIndex(dir, startUrl, pages) {
-  const rows = pages.map((p) => `| [${p.file || '—'}](./${p.file || ''}) | ${p.url} | ${(p.title || '').replace(/\|/g, '\\|')} | ${p.chars} | ${p.sha} | ${p.warnings.join('; ')} |`);
+  const files = pages.map((p) => p.file).filter(Boolean);
+  const rows = pages.map((p) => `| ${p.file ? `[${p.file}](./${p.file})` : '—'} | ${cell(p.url)} | ${cell(p.title)} | ${p.chars} | ${p.sha} | ${cell(p.warnings.join('; '))} |`);
   const text = [
     INDEX_MARK,
+    `<!-- files: ${JSON.stringify(files)} -->`,
     `# Docs tải từ ${startUrl}`,
     '',
     `- Tải lúc: ${new Date().toISOString()} · Số trang: ${pages.filter((p) => p.file).length}`,
@@ -282,14 +335,17 @@ function writeIndex(dir, startUrl, pages) {
 // ---------- crawl ----------
 
 async function crawl(opts, log) {
-  const origin = new URL(opts.url).origin;
-  const queue = [{ url: normalizeUrl(opts.url), depth: 0 }];
-  const seen = new Set([queue[0].url]);
+  const start = normalizeUrl(opts.url);
+  const origin = new URL(start).origin;
+  const queue = [{ url: start, depth: 0 }];
+  const seen = new Set([start]);
   const used = new Set();
   const pages = [];
   while (queue.length > 0 && pages.length < opts.maxPages) {
     const { url, depth } = queue.shift();
-    const page = await savePage(url, opts.out, used).catch((err) => ({ url, file: null, chars: 0, sha: '', warnings: [`lỗi: ${err.message}`] }));
+    // Trang con chỉ được nằm trong origin ban đầu, kể cả sau redirect.
+    const scope = { origin, sameOriginOnly: depth > 0 };
+    const page = await savePage(url, opts.out, used, scope).catch((err) => ({ url, file: null, chars: 0, sha: '', warnings: [`lỗi: ${err.message}`] }));
     pages.push(page);
     log(page);
     if (depth >= opts.depth || !page.html) continue;
@@ -303,8 +359,8 @@ async function crawl(opts, log) {
   return pages;
 }
 
-async function savePage(url, outDir, used) {
-  const page = await loadPage(url);
+async function savePage(url, outDir, used, scope) {
+  const page = await loadPage(url, scope);
   if (page.source === 'skip') return { ...page, url, file: null, chars: 0, sha: '' };
   const file = fileNameFor(page.finalUrl, used);
   const body = `<!-- nguồn: ${page.finalUrl} · dạng: ${page.source} -->\n\n${page.markdown}\n`;
@@ -361,4 +417,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 
-module.exports = { htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, defaultPrefix, parseArgs, main };
+module.exports = { isPrivateAddress, htmlToMarkdown, extractLinks, slugForUrl, normalizeUrl, defaultPrefix, parseArgs, main };
