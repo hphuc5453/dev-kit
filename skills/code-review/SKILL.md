@@ -74,7 +74,7 @@ Trước khi gửi, đối chiếu từng **dòng gây lỗi** với kết quả
 
 ## 6. `--fix`
 - Sửa các lỗi **quan trọng** và **nhỏ** đã kiểm chứng (bỏ qua mục `nghi ngờ`, liệt kê lại để user quyết).
-- Lỗi đổi hành vi → có test tái hiện fail trước rồi pass, nếu repo có test cho vùng đó; không thì nêu bước kiểm tra tay.
+- Lỗi đổi hành vi → có test tái hiện fail trước rồi pass, nếu lỗi nằm trong hàm logic thuần hoặc hook/handler có xử lý phức tạp và repo có test cho vùng đó; lỗi ở UI hoặc không có test → nêu bước kiểm tra tay.
 - Mỗi sửa đổi tối thiểu, đúng phạm vi lỗi; không refactor kèm, không sửa bug cũ ở gần đó. Lỗi nằm ở nơi gọi bị diff làm hỏng → được sửa nơi gọi đó.
 - Chạy toàn bộ lệnh verify (`{files}` trong verify.json = file thuộc diff), đọc output. Lỗi do diff hoặc do lần sửa này gây ra → sửa tiếp tới khi hết hoặc báo rõ lỗi còn lại. Lỗi cũ, kể cả trong file thuộc diff → không sửa, không liệt kê từng lỗi. Lệnh còn fail chỉ vì lỗi cũ → ghi một dòng `<lệnh> còn fail do lỗi cũ`, không báo là pass.
 - Báo lại bằng bảng `# | Lỗi | Kết quả | Ghi chú`, giữ số thứ tự trong báo cáo. Kết quả: `đã sửa` (ghi chú: file:line) · `bỏ qua` (lý do) · `không cần sửa` (vì sao kiểm chứng lại thấy không phải lỗi).

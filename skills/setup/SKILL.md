@@ -43,7 +43,7 @@ Thiếu lệnh typecheck/lint/test → nêu ra và đề xuất cách thêm; kh�
    - 0 vi phạm → xong.
    - Có vi phạm → hỏi user chọn:
      - (a) **Sửa dần**: liệt kê vào `docs/tech-debt.md`, tạm loại trừ đúng các file đó trong config lint (danh sách cụ thể, không dùng glob rộng), mỗi lần sửa file nào thì gỡ khỏi danh sách.
-     - (b) **Sửa ngay**: chuyển sang skill refactor (nếu có) hoặc làm từng file với test giữ hành vi.
+     - (b) **Sửa ngay**: chuyển sang skill refactor (nếu có) hoặc làm từng file với test giữ hành vi (test cho hàm logic thuần và hook/handler có xử lý phức tạp; UI kiểm tra tay).
 3. **code-standards**: chưa có → tạo `docs/code-standards.md` từ `references/standards-template.md`, điền theo những gì khảo sát được (cấu trúc thư mục thật, quy ước đặt tên số đông). Có rồi → chỉ bổ sung §5 độ phức tạp nếu thiếu. Quy tắc clean code mặc định: `references/clean-code-rules.md` (dẫn link hoặc chép các mục repo chưa có).
 4. **CLAUDE.md**: theo `references/claude-md-template.md` — gọn, trỏ tới docs.
 5. **tech-debt.md**: tạo nếu chưa có, ghi baseline ở bước 2.

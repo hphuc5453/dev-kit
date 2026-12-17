@@ -54,7 +54,7 @@ Nếu có nhiều cách → nêu cách khuyến nghị + 1 phương án thay th�
 Không có `--add-test` → bỏ qua mục này, sang mục 5.
 - Viết test tái hiện bug ở mức thấp nhất có thể (unit > integration > e2e), theo vị trí/tên file test của repo.
 - Chạy → phải **fail** đúng lý do của bug. Không fail → test chưa bắt được bug, xem lại bước 2.
-- Bug không test tự động được (UI thuần, hạ tầng) → ghi bước kiểm tra tay vào báo cáo.
+- Chỉ viết test khi chỗ sửa nằm trong **hàm logic thuần** hoặc **hook/handler có xử lý phức tạp** (rẽ nhánh nghiệp vụ, biến đổi/gộp dữ liệu, xử lý lỗi/retry/huỷ, state nhiều bước). Bug ở UI, hook/handler chỉ gọi API rồi trả/gán kết quả, hoặc hạ tầng → không viết test kể cả có `--add-test`; ghi bước kiểm tra tay vào báo cáo.
 
 ## 5. Sửa
 - Sửa tại nguyên nhân gốc, không thêm `try/catch` nuốt lỗi hay `if` đặc biệt để che triệu chứng.

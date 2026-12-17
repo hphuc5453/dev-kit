@@ -42,7 +42,7 @@ Chỉ soát phần thay đổi trong diff và ảnh hưởng của nó, không d
 - Lỗi từ dịch vụ ngoài: timeout, retry, fallback.
 
 ## Test
-- Logic nghiệp vụ / rule quan trọng mới có test không.
+- Hàm logic thuần mới/đổi (tính toán, validate, parse, rule nghiệp vụ) và hook/handler có xử lý phức tạp (rẽ nhánh nghiệp vụ, biến đổi/gộp dữ liệu, xử lý lỗi/retry/huỷ, state nhiều bước) có test không. Không báo thiếu test cho UI (component/màn hình) hay hook/handler chỉ gọi API rồi trả/gán kết quả; test UI mới thêm (render, snapshot, e2e giao diện) → báo `nhỏ`: ngoài quy ước test.
 - Test kiểm tra hành vi thật hay chỉ kiểm tra mock được gọi.
 - Test có thể pass kể cả khi code sai không (assertion quá lỏng).
 - Test phụ thuộc thời gian/thứ tự/mạng (flaky).

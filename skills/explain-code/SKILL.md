@@ -89,7 +89,7 @@ Dừng ở đây. Không tự sửa code.
 ## 7. Sau khi user chọn
 - **Giữ nguyên**: nếu phần khó hiểu thiếu comment giải thích lý do (ràng buộc không hiển nhiên) → hỏi user có muốn thêm 1 comment ngắn nêu *vì sao* (không phải *làm gì*) không.
 - **Áp dụng phương án** (thay đổi nhỏ, giữ nguyên hành vi):
-  - Có test bao hành vi hiện tại chưa? Chưa có và đoạn code có logic → viết test chốt hành vi trước, chạy phải pass.
+  - Có test bao hành vi hiện tại chưa? Chưa có và đoạn code là hàm logic thuần hoặc hook/handler có xử lý phức tạp → viết test chốt hành vi trước, chạy phải pass. Code UI hoặc hook/handler chỉ gọi API → không viết test, ghi bước kiểm tra tay.
   - Sửa tối thiểu theo phương án đã chọn; không dọn kèm chỗ khác.
   - Chạy verify của repo (`.claude/verify.json`, `{files}` = file đã đổi / CLAUDE.md) — file đã đổi phải sạch và không gây lỗi mới ở nơi khác. Lỗi có sẵn ở file khác → không sửa, chỉ báo. Hook verify-gate cũng chặn nếu file đã đổi còn lỗi.
   - Báo: đã đổi gì (link file), test, kết quả verify.

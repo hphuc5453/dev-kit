@@ -42,7 +42,7 @@ Lý do chia như vậy: phần **làm** cần giữ nguyên context (mỗi lần
 ## 3. Chế độ `--solo` (task nhỏ)
 Không subagent, không tạo file spec-check hay plan. Hợp với việc sửa 1–3 file, chỉ có một cách làm.
 1. **Hiểu yêu cầu:** đọc code liên quan. Viết vào todo danh sách "xong khi…" (mỗi ý kiểm tra được đúng/sai). Chỗ mơ hồ → quyết định tạm, ghi lại cho báo cáo.
-2. **Làm:** theo mục "Viết code đơn giản" của `dev-kit:execute-plan` (`<skill>/../execute-plan/SKILL.md`). Thay đổi hành vi, repo có test cho vùng đó và không có `--skip-test` → viết test trước, thấy fail đúng lý do, rồi code.
+2. **Làm:** theo mục "Viết code đơn giản" của `dev-kit:execute-plan` (`<skill>/../execute-plan/SKILL.md`). Thay đổi hành vi của **hàm logic thuần** hoặc **hook/handler có xử lý phức tạp** (theo mục "Phạm vi test" của `dev-kit:write-plan`), repo có test cho vùng đó và không có `--skip-test` → viết test trước, thấy fail đúng lý do, rồi code. UI và hook/handler chỉ gọi API → không viết test, kiểm tra tay.
 3. **Verify:** chạy toàn bộ lệnh trong `.claude/verify.json` (`{files}` = file đã đổi), đọc output. Lỗi có sẵn ở file ngoài task → không sửa, chỉ báo.
 4. **Tự review:** đọc diff (`git diff $(git merge-base <main> HEAD)` + file untracked mới) theo `<skill>/../code-review/references/checklist.md`. Lỗi `quan trọng` → sửa một lượt, chạy lại verify. Lỗi `nhỏ` → liệt kê.
 5. **Báo cáo** theo mục 5, ghi rõ: đây là **tự review**, yếu hơn review độc lập. Task hoá ra lớn hơn dự kiến (hơn ~5 file, hoặc phải chọn giữa nhiều cách làm) → đề xuất chạy `dev-kit:code-review` trong phiên mới.
@@ -79,7 +79,7 @@ Thêm vào **cuối** plan:
 Tick và điền mỗi dòng **ngay khi** bước đó xong.
 
 ### Bước 3 — Test chấp nhận (tester)
-Bỏ qua (ghi lý do vào dòng 3) khi: plan là `skip-test`, hoặc repo không có lệnh test (trong `.claude/verify.json` hay CLAUDE.md).
+Bỏ qua (ghi lý do vào dòng 3) khi: plan là `skip-test`, repo không có lệnh test (trong `.claude/verify.json` hay CLAUDE.md), hoặc Interfaces của plan không có hàm logic thuần hoặc hook/handler có xử lý phức tạp (task chỉ có UI / gọi API đơn giản).
 
 Còn lại → gọi agent `dev-kit:task-tester` (mục 6) với: đường dẫn spec-check, đường dẫn plan, tên branch main. Ghi các file test và lệnh chạy vào dòng 3.
 
@@ -97,7 +97,7 @@ Gọi skill `dev-kit:execute-plan <plan>`. Làm theo skill đó, **trừ**:
 Đọc dòng `REVIEW: quan_trong=… nho=… nghi_ngo=…` cuối báo cáo, chép vào dòng 5 của plan.
 - `quan_trong=0` → dòng 6 ghi `không cần`, sang bước 6.
 - Còn lỗi quan trọng → **dev sửa**, với từng lỗi:
-  - Kiểm chứng lại trên code. Đúng → sửa tối thiểu, đúng phạm vi lỗi. Plan TDD và lỗi đổi hành vi → test tái hiện fail trước rồi pass.
+  - Kiểm chứng lại trên code. Đúng → sửa tối thiểu, đúng phạm vi lỗi. Plan TDD và lỗi đổi hành vi của hàm logic thuần hoặc hook/handler có xử lý phức tạp → test tái hiện fail trước rồi pass; lỗi ở UI hoặc chỗ chỉ gọi API → kiểm tra tay.
   - Sai (reviewer hiểu nhầm) → không sửa, ghi bằng chứng (`file:line`, test, trích spec-check).
   - Sửa xong tất cả → chạy toàn bộ verify, đọc output.
 - **Vòng 2:** gọi một reviewer **mới** với cùng input, `vòng 2`, thêm bảng `# | Lỗi vòng 1 | Đã sửa ở file:line | Không sửa: bằng chứng`. Chép dòng REVIEW vào dòng 6.

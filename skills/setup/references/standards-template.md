@@ -57,7 +57,8 @@ Copy khung dưới đây, điền theo repo. Bỏ mục không áp dụng. Mỗi
 
 ## 11. Test
 - Vị trí & tên file test: ...
-- Bắt buộc test cho: logic thuần, hotspot vừa refactor, bug vừa fix.
+- Viết test cho: hàm xử lý logic thuần (input → output, không đụng UI/IO) và hook/handler có xử lý phức tạp (rẽ nhánh nghiệp vụ, biến đổi/gộp dữ liệu, xử lý lỗi/retry/huỷ, state nhiều bước); gồm cả hotspot vừa refactor và bug vừa fix khi nằm ở đó.
+- Không viết test cho UI (component, màn hình, layout, render, snapshot, e2e giao diện) và hook/handler chỉ gọi API rồi trả/gán kết quả: kiểm tra tay.
 - Mock ở biên ngoài, không mock chi tiết nội bộ.
 
 ## 12. Style

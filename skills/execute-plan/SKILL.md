@@ -46,7 +46,8 @@ Tự làm plan, từng task một, trong phiên này. Plan đã làm phần suy 
 - Không thêm option, lớp trừu tượng hay phần xử lý phòng hờ khi spec, test hoặc lỗi thực tế không cần. "Điểm cần soát kỹ" của plan và validate input từ bên ngoài vẫn phải xử lý, không tính là phòng hờ.
 
 ### Chế độ TDD
-- **Không có code sản phẩm khi chưa có test fail trước.** Viết test → chạy → thấy fail **đúng lý do** (không phải lỗi cú pháp, import sai) → code tối thiểu → chạy thấy pass → dọn code, vẫn pass.
+- Chỉ viết test cho code có logic theo mục "Phạm vi test" của `dev-kit:write-plan`: **hàm logic thuần** và **hook/handler có xử lý phức tạp**. Không viết test cho UI (component, màn hình, layout, render, snapshot, e2e giao diện) hay hook/handler chỉ gọi API rồi trả/gán kết quả. Plan có bước viết test UI → không làm, tick kèm `(bỏ qua: không test UI)`, ghi vào mục Quyết định và kiểm tra tay thay thế.
+- **Không có code thuộc phạm vi test khi chưa có test fail trước.** Viết test → chạy → thấy fail **đúng lý do** (không phải lỗi cú pháp, import sai) → code tối thiểu → chạy thấy pass → dọn code, vẫn pass.
 - Test pass ngay khi chưa có code → test chưa bắt được hành vi: sửa test, không đi tiếp.
 - Lỡ viết code trước test → bỏ đoạn code đó, viết test, xem fail, rồi viết lại.
 - Test kiểm tra hành vi thật; chỉ mock khi không tránh được (mạng, thời gian, dịch vụ ngoài).
@@ -81,7 +82,7 @@ Task sau đụng cùng interface → đọc lại mục này, không dựa vào 
 Xong task cuối:
 1. Chạy toàn bộ verify của repo một lần nữa, đọc output.
 2. Tự review toàn bộ thay đổi (`git diff $(git merge-base <main> HEAD)` cộng file untracked mới tạo) theo `dev-kit:code-review` (checklist trong `references/checklist.md` của skill đó), kèm "Điểm cần soát kỹ" của plan: kiểm tra từng dòng có thật sự được xử lý.
-3. Lỗi `quan trọng` → sửa trong **một** lượt: mỗi lỗi có test tái hiện fail trước rồi pass (TDD) hoặc bước kiểm tra lại cụ thể (skip-test), rồi chạy lại toàn bộ verify. Lỗi `nhỏ` → không sửa, liệt kê cho user. Chỉ review phần thay đổi, không tìm, báo hay sửa bug cũ.
+3. Lỗi `quan trọng` → sửa trong **một** lượt: mỗi lỗi có test tái hiện fail trước rồi pass (TDD, lỗi nằm trong hàm logic thuần hoặc hook/handler có xử lý phức tạp) hoặc bước kiểm tra lại cụ thể (skip-test), rồi chạy lại toàn bộ verify. Lỗi `nhỏ` → không sửa, liệt kê cho user. Chỉ review phần thay đổi, không tìm, báo hay sửa bug cũ.
 4. Ghi rõ với user đây là **tự review của chính người viết code**, yếu hơn một lượt review độc lập; đề xuất chạy `dev-kit:code-review` trong phiên mới nếu thay đổi lớn hoặc rủi ro.
 
 ## 6. Báo cáo

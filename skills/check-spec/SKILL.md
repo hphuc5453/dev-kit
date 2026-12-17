@@ -55,7 +55,7 @@ Rồi liệt kê:
 Dừng ở đây, trả cho user danh sách câu hỏi mở để chốt trước khi code. Không tự chuyển sang thiết kế hay code.
 
 User trả lời câu hỏi mở → ghi câu trả lời vào file (mục "Câu hỏi mở", đánh dấu đã chốt), rồi gợi ý bước tiếp. Các bước sau không hỏi lại phần đã chốt:
-- Một cách làm hợp lý, task nhỏ → làm luôn (test trước), xong chạy `dev-kit:recheck-spec`.
+- Một cách làm hợp lý, task nhỏ → làm luôn (test trước cho code có logic theo quy định test của `dev-kit:write-plan`; UI và hook/handler chỉ gọi API không test), xong chạy `dev-kit:recheck-spec`.
 - Một cách làm hợp lý, task lớn → `dev-kit:write-plan <file spec-check>`.
 - Còn phải chọn cách làm (BE hay FE, có bảng mới không...) → `dev-kit:brainstorm <file spec-check>`, chỉ bàn phương án.
 

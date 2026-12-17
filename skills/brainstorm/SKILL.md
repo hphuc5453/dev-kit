@@ -86,7 +86,7 @@ Lưu vào `.dev-kit/specs/YYYY-MM-DD-<slug>-design.md` (CLAUDE.md chỉ định 
 
 Hai ngoại lệ: user đã bỏ qua phần hỏi (mục 0); spike user đã đồng ý.
 
-Doc được duyệt → bước tiếp duy nhất là `dev-kit:write-plan <design doc>`. Thay đổi nhỏ đã có design ngắn được duyệt và user muốn làm luôn → làm luôn (test trước), xong chạy `dev-kit:recheck-spec` nếu có spec-check.
+Doc được duyệt → bước tiếp duy nhất là `dev-kit:write-plan <design doc>`. Thay đổi nhỏ đã có design ngắn được duyệt và user muốn làm luôn → làm luôn (test trước cho code có logic theo quy định test của `dev-kit:write-plan`; UI và hook/handler chỉ gọi API không test), xong chạy `dev-kit:recheck-spec` nếu có spec-check.
 
 ## Dấu hiệu đang làm sai
 | Ý nghĩ | Thực tế |

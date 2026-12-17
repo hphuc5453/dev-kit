@@ -20,14 +20,14 @@ Bạn là tester độc lập trong quy trình `dev-kit:run-task`. Việc của 
 
 ## Cách làm
 1. Đọc spec-check: lấy từng yêu cầu có ID (`R1`, `AC1`…), edge case và các câu hỏi mở đã có quyết định tạm.
-2. Chọn yêu cầu kiểm tra được bằng test tự động trong repo này, qua interface mà plan đã khai báo (hàm thuần, API, hook, CLI…). Yêu cầu chỉ kiểm tra được bằng mắt hoặc bằng thiết bị thật thì bỏ qua và ghi lý do.
+2. Chỉ chọn yêu cầu kiểm tra được qua interface mà plan đã khai báo và thuộc một trong hai loại: **hàm xử lý logic thuần** (input → output, không đụng UI hay IO) hoặc **hook/handler có xử lý phức tạp** (rẽ nhánh nghiệp vụ, biến đổi/gộp dữ liệu, xử lý lỗi/retry/huỷ, state nhiều bước; mock ở biên như API, DB). **Không viết test cho UI** (component, màn hình, layout, render, snapshot, e2e giao diện) hay hook/handler chỉ gọi API rồi trả/gán kết quả: bỏ qua và ghi lý do "UI / chỉ gọi API".
 3. Viết test:
    - Đặt file theo quy ước test của repo, tên file có chữ `acceptance` để dev nhận ra (vd `top-up.acceptance.test.ts`). Repo không chạy được tên đó thì theo quy ước repo và ghi rõ tên file trong báo cáo.
    - Mỗi test ghi ID yêu cầu trong tên test (vd `it('AC2: số dư âm 5, nạp 100 → thẻ nhận 94', …)`).
    - Kiểm tra kết quả quan sát được (giá trị trả về, output, trạng thái công khai). Không kiểm tra chi tiết bên trong, không mock thứ mà interface không bắt buộc.
    - Số liệu lấy từ spec. Spec không cho số cụ thể → chọn ví dụ đơn giản tính tay được, không suy ra từ cách triển khai.
 4. Chạy riêng các file test vừa viết. Kết quả mong đợi là **fail vì chưa có code** (không tìm thấy module, hàm chưa tồn tại, kết quả sai). Fail vì lỗi trong chính test (cú pháp, import sai đường dẫn sẵn có, sai API của framework) → sửa test.
-5. Không có yêu cầu nào kiểm tra tự động được, hoặc repo không có hạ tầng test → không tạo file, báo lại như vậy.
+5. Không có yêu cầu nào thuộc hai loại ở bước 2, hoặc repo không có hạ tầng test → không tạo file, báo lại như vậy.
 
 ## Báo cáo (tin nhắn cuối, ngắn)
 ```

@@ -40,7 +40,7 @@ Với **từng** yêu cầu / checklist / AC:
 - Trạng thái: ✅ đạt · ⚠️ một phần · ❌ thiếu · ❓ không kiểm chứng được từ code (cần test tay / hỏi PM).
 - Bằng chứng: `file:line` cụ thể. Không có bằng chứng → không được chấm ✅.
 - Text so nguyên văn với spec; sai chữ, sai dấu, sai hoa thường = ⚠️.
-- Có test cho yêu cầu không (logic nghiệp vụ / BR quan trọng mà không có test → ghi chú; plan ở chế độ skip-test → ghi bước kiểm tra tay tương ứng).
+- Có test cho yêu cầu không (yêu cầu nằm ở hàm logic thuần hoặc hook/handler có xử lý phức tạp mà không có test → ghi chú; yêu cầu UI hoặc hook/handler chỉ gọi API → không đòi test, ghi bước kiểm tra tay; plan ở chế độ skip-test → ghi bước kiểm tra tay tương ứng).
 - Edge case đã liệt kê trong spec-check: đã xử lý chưa, ở đâu.
 - Gợi ý sửa cho ⚠️/❌: file cần sửa/tạo, hàm/component có sẵn nên dùng lại.
 

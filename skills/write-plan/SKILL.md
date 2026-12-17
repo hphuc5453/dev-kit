@@ -17,12 +17,16 @@ Output: `.dev-kit/plans/YYYY-MM-DD-<slug>.md` (CLAUDE.md chỉ định nơi khá
 - Đọc CLAUDE.md, `docs/code-standards.md`, `.claude/verify.json` (lệnh verify), quy ước test của repo (thư mục, tên file, framework).
 
 ## 2. Chế độ test
-- **TDD** (mặc định): mỗi thay đổi hành vi có test viết trước, chạy thấy fail đúng lý do, rồi mới code.
+- **Phạm vi test (mọi chế độ, mọi cỡ task):** chỉ viết test tự động cho code có logic:
+  - **Hàm xử lý logic thuần:** nhận input, trả output, không đụng UI hay IO (tính toán, validate, parse, map, format, rule nghiệp vụ).
+  - **Hook/handler có xử lý phức tạp:** rẽ nhánh theo nghiệp vụ, biến đổi hoặc gộp dữ liệu, xử lý lỗi/retry/huỷ, state nhiều bước. Mock ở biên (API, DB), kiểm tra kết quả trả ra hoặc state.
+  - **Không viết test:** UI (component, màn hình, layout, style, render, snapshot, e2e giao diện), hook/handler chỉ gọi API rồi trả/gán kết quả, config. Những phần này verify bằng lệnh verify + Kiểm tra tay. Logic nằm lẫn trong UI → tách ra hàm thuần hoặc hook rồi test phần đó.
+- **TDD** (mặc định): mỗi thay đổi hành vi **trong phạm vi test ở trên** có test viết trước, chạy thấy fail đúng lý do, rồi mới code.
 - **skip-test** (`--skip-test`): không có bước viết test mới. Mỗi task verify bằng:
   1. lệnh trong `.claude/verify.json` (hoặc lint + typecheck + test đang có của repo theo CLAUDE.md), và
   2. mục **Kiểm tra tay** cụ thể: thao tác gì (mở trang nào, gọi API nào với input nào, chạy lệnh nào), mong đợi thấy gì. Không viết "kiểm tra hoạt động đúng".
 - Header plan ghi đúng một trong hai: `**Chế độ test:** TDD` hoặc `**Chế độ test:** skip-test`. `dev-kit:execute-plan` đọc dòng này.
-- TDD nhưng có task không test tự động được (config, UI thuần, hạ tầng) → task đó ghi `(không test tự động: <lý do>)` và dùng bước Kiểm tra tay như skip-test.
+- TDD nhưng có task không chứa hàm logic thuần hoặc hook/handler có xử lý phức tạp mới hoặc bị đổi (UI, config, hạ tầng, hook/handler chỉ gọi API) → task đó ghi `(không test tự động: <lý do>)` và dùng bước Kiểm tra tay như skip-test.
 
 ## 3. Phạm vi
 Spec gồm nhiều hệ thống con độc lập → đề xuất tách thành nhiều plan, mỗi plan ra được phần mềm chạy và kiểm tra được riêng.
@@ -58,7 +62,7 @@ Viết xong, đọc lại spec bằng con mắt mới và soát plan (tự làm,
 3. **Nhất quán tên:** kiểu, chữ ký, tên thuộc tính ở task sau khớp với task trước (`clearLayers()` ở Task 3 nhưng `clearFullLayers()` ở Task 7 là bug).
 4. **Điểm cần soát kỹ:** mỗi dòng đã có test/bước kiểm tra tay ở task sở hữu. Mục rỗng nghĩa là đã soát và không thấy, không phải bỏ qua.
 5. **Tỉ lệ:** plan dài gấp nhiều lần spec, hoặc phần lớn là code block → thay thân hàm bằng chữ ký, tên test và assertion.
-6. **Chế độ test:** skip-test thì không còn bước "viết test" nào; mỗi task có lệnh verify và mục Kiểm tra tay cụ thể.
+6. **Chế độ test:** skip-test thì không còn bước "viết test" nào; mỗi task có lệnh verify và mục Kiểm tra tay cụ thể. TDD thì mọi bước "viết test" đều nhắm vào code trong phạm vi test; bước test UI → bỏ, thay bằng Kiểm tra tay.
 
 Thấy lỗi → sửa luôn, không cần rà lại lần nữa.
 
