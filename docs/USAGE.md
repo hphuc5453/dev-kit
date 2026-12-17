@@ -285,9 +285,11 @@ Plan lưu ở `.dev-kit/plans/YYYY-MM-DD-<slug>.md`, gồm:
 
 | | Mặc định (TDD) | `--skip-test` |
 |---|---|---|
-| Khi nào | Logic nghiệp vụ, API, hàm có input/output rõ | Task UI thuần, config, script một lần, hoặc bạn không muốn viết file test |
+| Khi nào | Task có hàm logic thuần (tính toán, validate, parse, rule nghiệp vụ) hoặc hook/handler xử lý phức tạp | Task UI thuần, config, script một lần, hoặc bạn không muốn viết file test |
 | Mỗi task | Viết test → chạy thấy fail → code → chạy thấy pass | Code → chạy lệnh trong `.claude/verify.json` (lint, typecheck, test đang có) → **kiểm tra tay** |
-| Kiểm tra tay | Chỉ cho task không test tự động được | Mỗi task có bước cụ thể: thao tác gì, mong đợi thấy gì |
+| Kiểm tra tay | Cho UI và hook/handler chỉ gọi API | Mỗi task có bước cụ thể: thao tác gì, mong đợi thấy gì |
+
+Ở mọi chế độ và mọi cỡ task (kể cả `run-task`, `--solo`, `fix-bug --add-test`), test tự động **chỉ viết cho code có logic**: hàm xử lý logic thuần (input → output, không đụng UI hay IO) và hook/handler có xử lý phức tạp (rẽ nhánh nghiệp vụ, biến đổi/gộp dữ liệu, xử lý lỗi/retry/huỷ, state nhiều bước). UI (component, màn hình, layout, render, snapshot, e2e giao diện) và hook/handler chỉ gọi API rồi trả/gán kết quả không viết test, kiểm tra tay. Logic nằm lẫn trong UI thì tách ra hàm thuần hoặc hook rồi test phần đó.
 
 Skill tự rà plan so với spec (yêu cầu nào chưa có task, bước mơ hồ, tên hàm lệch giữa các task) trước khi đưa bạn duyệt. Bước tiếp: `/dev-kit:execute-plan <plan>`.
 
@@ -685,7 +687,8 @@ Phần làm giao cho một agent vì mỗi lần bàn giao giữa các agent là
 1. check-spec        → .dev-kit/spec-checks/<slug>-spec-check.md (câu hỏi mở → quyết định tạm ⏳)
 2. write-plan        → .dev-kit/plans/<ngày>-<slug>.md, cuối plan có mục "## Run-task" ghi tiến độ
 3. task-tester       → test chấp nhận (tên file có "acceptance"), fail vì chưa có code
-                       (bỏ qua khi --skip-test hoặc repo không có lệnh test)
+                       (chỉ cho hàm logic thuần và hook/handler phức tạp; bỏ qua khi
+                        --skip-test, repo không có lệnh test, hoặc task chỉ có UI)
 4. execute-plan      → code tới khi test của plan và test chấp nhận đều pass
 5. task-reviewer     → vòng 1; còn lỗi quan trọng → dev sửa → reviewer mới, vòng 2
 6. task-qa           → recheck-spec + verify; còn ❌ → dev sửa → QA mới, lần 2
@@ -699,7 +702,7 @@ Phần làm giao cho một agent vì mỗi lần bàn giao giữa các agent là
 - Không commit. Xem diff xong thì dùng `/dev-kit:create-pr`.
 
 ### Chế độ `--solo`
-Cho task nhỏ (1–3 file, chỉ một cách làm): không gọi subagent, không tạo file spec-check hay plan. Claude đọc code, liệt kê các ý "xong khi…", code (có test trước nếu thay đổi hành vi và repo có test), chạy verify, tự review theo checklist của `code-review`, rồi báo cáo. Đây là tự review nên yếu hơn chế độ đầy đủ. Nếu task hoá ra lớn hơn dự kiến, Claude sẽ đề xuất chạy thêm `/dev-kit:code-review` trong phiên mới.
+Cho task nhỏ (1–3 file, chỉ một cách làm): không gọi subagent, không tạo file spec-check hay plan. Claude đọc code, liệt kê các ý "xong khi…", code (có test trước nếu thay đổi hành vi của hàm logic thuần hoặc hook/handler có xử lý phức tạp và repo có test; UI và chỗ chỉ gọi API không viết test), chạy verify, tự review theo checklist của `code-review`, rồi báo cáo. Đây là tự review nên yếu hơn chế độ đầy đủ. Nếu task hoá ra lớn hơn dự kiến, Claude sẽ đề xuất chạy thêm `/dev-kit:code-review` trong phiên mới.
 
 ### Chi phí
 Chế độ đầy đủ gọi 3–5 subagent, mỗi agent đọc lại code từ đầu, nên tốn token gấp nhiều lần so với tự làm. Hãy dùng nó cho task có spec và có nhiều yêu cầu cần chấm. Việc sửa vài dòng nên dùng `--solo`.
